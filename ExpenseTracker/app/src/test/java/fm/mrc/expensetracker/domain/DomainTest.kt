@@ -272,4 +272,16 @@ class DomainTest {
             assertThrows(Exception::class.java) { parseBackup(it) }
         }
     }
+
+    @Test
+    fun countingAnimationEndsOnTheExactAmount() {
+        // 19331417 paise cannot be held by a Float, which showed it as ..16.
+        listOf(19331417L, 16777217L, 99_999_999_999L, -19331417L, 0L).forEach {
+            assertEquals(it, rollingAmount(0, it, 1f))
+            assertEquals(it, rollingAmount(it, it, 0.37f))
+        }
+        assertEquals(100L, rollingAmount(100, 200, 0f))
+        assertEquals(150L, rollingAmount(100, 200, 0.5f))
+        assertEquals(99_999_999_999L, rollingAmount(99_999_999_999L, 5, 0f))
+    }
 }

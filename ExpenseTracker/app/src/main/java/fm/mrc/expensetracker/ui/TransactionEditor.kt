@@ -4,21 +4,37 @@ package fm.mrc.expensetracker.ui
 
 import android.text.format.DateFormat
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -26,6 +42,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
@@ -38,17 +55,19 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import kotlinx.coroutines.delay
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import fm.mrc.expensetracker.data.Transaction
 import fm.mrc.expensetracker.domain.EXPENSE_CATEGORIES
@@ -59,6 +78,7 @@ import fm.mrc.expensetracker.domain.formatMoney
 import fm.mrc.expensetracker.domain.isCalculation
 import fm.mrc.expensetracker.domain.toEpochSecond
 import fm.mrc.expensetracker.domain.withPickedDate
+import kotlinx.coroutines.delay
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -100,11 +120,20 @@ fun TransactionEditor(
     var suggestion by rememberSaveable { mutableStateOf<String?>(null) }
     var showDate by rememberSaveable { mutableStateOf(false) }
     var showTime by rememberSaveable { mutableStateOf(false) }
+    var savingConfirmed by rememberSaveable { mutableStateOf(false) }
 
     val zone = ZoneId.systemDefault()
     val dateTime = LocalDateTime.ofInstant(Instant.ofEpochSecond(epochSecond), zone)
     val amountText = amountField.text
     val amount = calculateAmount(amountText)
+
+    // The entry is already saved by now, so leaving or rotating early loses nothing.
+    LaunchedEffect(savingConfirmed) {
+        if (savingConfirmed) {
+            delay(320)
+            onClose()
+        }
+    }
     val amountInvalid = amountText.isNotBlank() && amount == null
     val standard = if (isIncome) INCOME_CATEGORIES else EXPENSE_CATEGORIES
     // Keep a category from older data selectable while editing it.
@@ -113,6 +142,8 @@ fun TransactionEditor(
     )
 
     val amountFocus = remember { FocusRequester() }
+    val tapHaptic = rememberTapHaptic()
+    val haptic = LocalHapticFeedback.current
     LaunchedEffect(Unit) { if (start == null) amountFocus.requestFocus() }
     BackHandler(onBack = onClose)
 
@@ -138,16 +169,25 @@ fun TransactionEditor(
         modifier = Modifier.imePadding(),
         topBar = {
             TopAppBar(
-                title = { Text(if (original == null) "Add" else "Edit") },
+                title = { Text(if (original == null) "Add transaction" else "Edit transaction") },
                 navigationIcon = {
-                    IconButton(onClick = onClose) {
+                    IconButton(onClick = {
+                        tapHaptic()
+                        onClose()
+                    }) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     }
                 },
                 actions = {
                     if (original != null) {
-                        TextButton(onClick = { onCopy(original) }) { Text("Copy as new") }
-                        IconButton(onClick = { onDelete(original) }) {
+                        TextButton(onClick = {
+                            tapHaptic()
+                            onCopy(original)
+                        }) { Text("Copy as new") }
+                        IconButton(onClick = {
+                            tapHaptic()
+                            onDelete(original)
+                        }) {
                             Icon(Icons.Default.Delete, contentDescription = "Delete")
                         }
                     }
@@ -155,9 +195,17 @@ fun TransactionEditor(
             )
         },
         bottomBar = {
+            val saveInteraction = remember { MutableInteractionSource() }
+            val btnColor by animateColorAsState(
+                targetValue = if (savingConfirmed) incomeColor() else MaterialTheme.colorScheme.primary,
+                animationSpec = tween(200),
+                label = "saveBtnColor"
+            )
             Button(
                 onClick = {
-                    if (amount != null) {
+                    if (amount != null && !savingConfirmed) {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        savingConfirmed = true
                         onSave(
                             Transaction(
                                 id = original?.id ?: 0,
@@ -171,8 +219,39 @@ fun TransactionEditor(
                     }
                 },
                 enabled = amount != null && category.isNotEmpty(),
-                modifier = Modifier.fillMaxWidth().padding(16.dp)
-            ) { Text("Save") }
+                colors = ButtonDefaults.buttonColors(containerColor = btnColor),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp)
+                    .height(52.dp)
+                    .pressScale(saveInteraction),
+                shape = RoundedCornerShape(16.dp),
+                interactionSource = saveInteraction
+            ) {
+                AnimatedContent(
+                    targetState = savingConfirmed,
+                    transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
+                    label = "saveBtnContent"
+                ) { confirmed ->
+                    if (confirmed) {
+                        Row {
+                            Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                "Saved!",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    } else {
+                        Text(
+                            "Save",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+            }
         }
     ) { padding ->
         Column(
@@ -180,8 +259,8 @@ fun TransactionEditor(
                 .fillMaxSize()
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             TypeToggle(isIncome) {
                 isIncome = it
@@ -197,29 +276,43 @@ fun TransactionEditor(
                         { Text("Enter an amount above zero, such as 1,500 or 120+45") }
                     }
                     amount != null && isCalculation(amountText) -> {
-                        { Text("= " + formatMoney(amount)) }
+                        { Text("= " + formatMoney(amount), fontWeight = FontWeight.SemiBold) }
                     }
                     else -> null
                 },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 textStyle = MaterialTheme.typography.headlineMedium,
                 singleLine = true,
+                shape = RoundedCornerShape(16.dp),
                 modifier = Modifier.fillMaxWidth().focusRequester(amountFocus)
             )
             // The number keyboard has no operator keys, so offer them here.
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("+" to "Plus", "−" to "Minus", "×" to "Times", "÷" to "Divide by")
                     .forEach { (symbol, name) ->
+                        val opInteraction = remember { MutableInteractionSource() }
                         OutlinedButton(
                             onClick = {
+                                tapHaptic()
                                 val cursor = amountField.selection
                                 amountField = TextFieldValue(
                                     amountText.replaceRange(cursor.min, cursor.max, symbol),
                                     TextRange(cursor.min + symbol.length)
                                 )
                             },
-                            modifier = Modifier.weight(1f).semantics { contentDescription = name }
-                        ) { Text(symbol) }
+                            shape = RoundedCornerShape(14.dp),
+                            interactionSource = opInteraction,
+                            modifier = Modifier
+                                .weight(1f)
+                                .pressScale(opInteraction, pressedScale = 0.93f)
+                                .semantics { contentDescription = name }
+                        ) {
+                            Text(
+                                symbol,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
             }
             OutlinedTextField(
@@ -228,6 +321,7 @@ fun TransactionEditor(
                 label = { Text("Note, such as \"Auto to office\"") },
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                 singleLine = true,
+                shape = RoundedCornerShape(16.dp),
                 modifier = Modifier.fillMaxWidth()
             )
             CategoryChips(categories, category) {
@@ -235,12 +329,42 @@ fun TransactionEditor(
                 pickedByHand = true
                 suggestion = null
             }
-            suggestion?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+            AnimatedVisibility(
+                visible = suggestion != null,
+                enter = fadeIn() + slideInVertically { -it / 2 },
+                exit = fadeOut()
+            ) {
+                suggestion?.let {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f)
+                    ) {
+                        Text(
+                            it,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                        )
+                    }
+                }
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { showDate = true }) {
+                OutlinedButton(
+                    onClick = {
+                        tapHaptic()
+                        showDate = true
+                    },
+                    shape = RoundedCornerShape(14.dp)
+                ) {
                     Text(dateTime.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)))
                 }
-                OutlinedButton(onClick = { showTime = true }) {
+                OutlinedButton(
+                    onClick = {
+                        tapHaptic()
+                        showTime = true
+                    },
+                    shape = RoundedCornerShape(14.dp)
+                ) {
                     Text(dateTime.format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)))
                 }
             }
