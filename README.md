@@ -9,11 +9,15 @@ the optional AI features and only after you add your own API key.
 - **Quick entry:** tap **Add**, type the amount, tap a category and save. The note is optional.
   The amount box also works out sums such as `120+45`.
 - **Copy as new:** open a past transaction to record it again with the current date.
-- **Edit and delete:** tap any transaction. A deletion can be undone for a few seconds.
+- **View, edit and delete:** tap a transaction to see its details, then tap **Edit** to change or
+  delete it. A deletion can be undone for a few seconds.
 - **Search and filter:** search notes and categories across all months, or show only income or expenses.
-- **Monthly view:** income, spending and what is left, plus your all-time balance.
-- **Insights:** savings rate, change from last month, daily average, biggest expense, category
-  breakdowns and a six month trend.
+- **Home:** your total balance, total income and total spent at the top, then the chosen month
+  (income, spending and what is left), then your history.
+- **Insights:** view **By month** or **All time**. A savings ring, pie charts for spending and income
+  by category, daily spending bars, income against spending by month and your balance over time.
+  Tap charts to read exact figures.
+- **Month calendar:** tap the month name to pick any month and year.
 - **More insights:** safe amount to spend per day, a month-end spending estimate, category
   changes, a freelance cushion (how long your balance would last) and a tax set-aside based on
   a percentage you choose. The set-aside is your own rule, not a tax calculation.
@@ -25,8 +29,8 @@ the optional AI features and only after you add your own API key.
 - **CSV export:** save every transaction to a file you can open in a spreadsheet.
 - Light and dark themes with an emerald colour scheme.
 - **First-time tour:** a short walkthrough over the real screens. Replay it from **Settings**.
-- **Swipe actions:** swipe a transaction right to copy it or left to delete it, with Undo. You
-  can turn this off in **Settings**.
+- **Swipe actions:** swipe a transaction right to copy it or left to delete it. Deleting asks
+  for confirmation and can be undone. You can turn swiping off in **Settings**.
 
 All amounts are in Indian rupees (₹).
 

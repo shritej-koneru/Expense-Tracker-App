@@ -139,7 +139,7 @@ fun SettingsScreen(
                             fontWeight = FontWeight.SemiBold
                         )
                         Text(
-                            "Swipe right on an entry to copy it as new, or swipe left to delete with undo.",
+                            "Swipe right on an entry to copy it as new, or swipe left to delete. Deleting asks first and can be undone.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
