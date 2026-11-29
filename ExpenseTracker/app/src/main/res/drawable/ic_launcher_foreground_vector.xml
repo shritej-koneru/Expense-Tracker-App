@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Stylized wallet / ledger card inside safe zone (24..84) -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M32,36C28.69,36 26,38.69 26,42L26,68C26,71.31 28.69,74 32,74L74,74C77.31,74 80,71.31 80,68L80,46C80,42.69 77.31,40 74,40L34,40C32.9,40 32,39.1 32,38C32,36.9 32.9,36 34,36L72,36C73.1,36 74,35.1 74,34C74,32.9 73.1,32 72,32L32,32C28.69,32 26,34.69 26,38Z" />
+    <!-- Rising analytics bar / trend inside ledger -->
+    <path
+        android:fillColor="#0B6E4F"
+        android:pathData="M35,63C35,61.9 35.9,61 37,61L41,61C42.1,61 43,61.9 43,63L43,66C43,67.1 42.1,68 41,68L37,68C35.9,68 35,67.1 35,66Z" />
+    <path
+        android:fillColor="#0B6E4F"
+        android:pathData="M47,55C47,53.9 47.9,53 49,53L53,53C54.1,53 55,53.9 55,55L55,66C55,67.1 54.1,68 53,68L49,68C47.9,68 47,67.1 47,66Z" />
+    <!-- Clasp / Amber coin accent -->
+    <path
+        android:fillColor="#F3C68F"
+        android:pathData="M67,56m-7,0a7,7 0,1 1,14 0a7,7 0,1 1,-14 0" />
+    <path
+        android:fillColor="#064733"
+        android:pathData="M67,56m-2.5,0a2.5,2.5 0,1 1,5 0a2.5,2.5 0,1 1,-5 0" />
+</vector>

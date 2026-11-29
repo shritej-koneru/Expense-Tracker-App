@@ -10,12 +10,12 @@ android {
 
     defaultConfig {
         applicationId = "fm.mrc.expensetracker"
-        minSdk = 24
+        // 26 (Android 8.0) provides java.time without extra libraries.
+        minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 5
+        versionName = "2.3"
 
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
             useSupportLibrary = true
         }
@@ -50,6 +50,11 @@ android {
     }
 }
 
+// Saves each database version's schema, for writing and checking future migrations.
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
+}
+
 dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
@@ -59,21 +64,13 @@ dependencies {
     implementation(libs.androidx.ui.graphics)
     implementation(libs.androidx.ui.tooling.preview)
     implementation(libs.androidx.material3)
-    testImplementation(libs.junit)
-    androidTestImplementation(libs.androidx.junit)
-    androidTestImplementation(libs.androidx.espresso.core)
-    androidTestImplementation(platform(libs.androidx.compose.bom))
-    androidTestImplementation(libs.androidx.ui.test.junit4)
+    implementation("androidx.compose.material:material-icons-core")
     debugImplementation(libs.androidx.ui.tooling)
-    debugImplementation(libs.androidx.ui.test.manifest)
+    testImplementation(libs.junit)
+    // The real org.json for unit tests. On the phone it is part of Android.
+    testImplementation("org.json:json:20231013")
 
-    // Chart dependencies - Updated versions
-    implementation("com.github.PhilJay:MPAndroidChart:v3.1.0")
-    implementation("com.patrykandpatrick.vico:core:1.13.1")
-    implementation("com.patrykandpatrick.vico:compose:1.13.1")
-    implementation("com.patrykandpatrick.vico:views:1.13.1")
-
-    // Room dependencies
+    // Room
     val roomVersion = "2.6.1"
     implementation("androidx.room:room-runtime:$roomVersion")
     implementation("androidx.room:room-ktx:$roomVersion")
@@ -82,11 +79,4 @@ dependencies {
     // ViewModel
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.7.0")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.7.0")
-
-    // Gson dependency
-    implementation("com.google.code.gson:gson:2.10.1")
-
-    // Material icons
-    implementation("androidx.compose.material:material-icons-core:1.5.4")
-    implementation("androidx.compose.material:material-icons-extended:1.5.4")
 }
