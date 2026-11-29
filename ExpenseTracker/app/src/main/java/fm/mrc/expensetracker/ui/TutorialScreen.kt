@@ -136,8 +136,8 @@ val overlayTutorialSteps = listOf(
     OverlayTutorialStep(
         targetId = TutorialTargets.HOME_SUMMARY,
         badge = "Home Overview",
-        title = "Your Monthly Snapshot",
-        description = "See what is left this month, income vs. spending, and your all-time balance right on the live Home screen."
+        title = "Your Total Balance",
+        description = "Your all-time balance, income and spending are at the top. Scroll down for this month and your history."
     ),
     OverlayTutorialStep(
         targetId = TutorialTargets.HOME_ADD_FAB,
@@ -156,7 +156,7 @@ val overlayTutorialSteps = listOf(
         targetId = TutorialTargets.TAB_INSIGHTS,
         badge = "Insights & Planning",
         title = "Safe-to-Spend & Trends",
-        description = "Check your daily Safe-to-Spend allowance, What Changed vs. last month, 6-month trends, and Tax Set-Aside."
+        description = "See pie charts and trends for one month or all time, plus Safe to Spend, what changed and tax set-aside."
     ),
     OverlayTutorialStep(
         targetId = TutorialTargets.TAB_BUDGETS,

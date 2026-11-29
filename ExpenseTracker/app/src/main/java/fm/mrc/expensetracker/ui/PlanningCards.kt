@@ -1,5 +1,10 @@
 package fm.mrc.expensetracker.ui
 
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
@@ -48,12 +53,12 @@ fun SafeToSpendCard(all: List<Transaction>, recurring: List<Recurring>, today: L
     val plan = spendingPlan(all, recurring, today)
     SectionCard("Safe to spend") {
         if (plan.available > 0) {
-            Text(
-                "${formatMoney(plan.perDay)} per day",
+            AnimatedMoneyText(
+                amountMinor = plan.perDay,
                 style = MaterialTheme.typography.headlineSmall,
                 color = incomeColor()
             )
-            LabelledAmount("For the next ${plan.daysLeft} day(s)", formatMoney(plan.available))
+            LabelledAmount("Per day for the next ${plan.daysLeft} day(s)", formatMoney(plan.available))
         } else {
             Text(
                 "Nothing spare from this month's income.",
@@ -62,8 +67,12 @@ fun SafeToSpendCard(all: List<Transaction>, recurring: List<Recurring>, today: L
             )
             if (plan.available < 0) LabelledAmount("Short by", formatMoney(-plan.available))
         }
-        LabelledAmount("Recurring still to pay", formatMoney(plan.stillToPay))
-        LabelledAmount("Month-end spending at this pace", formatMoney(plan.projectedSpend))
+        LabelledAmount("Recurring still to pay", formatMoney(plan.stillToPay), expenseColor())
+        LabelledAmount(
+            "Month-end spending at this pace",
+            formatMoney(plan.projectedSpend),
+            expenseColor()
+        )
         Hint(
             "Uses income received this month, less what you spent and recurring expenses still " +
                 "due. Earlier savings are not counted. The pace estimate swings early in the " +
@@ -74,21 +83,32 @@ fun SafeToSpendCard(all: List<Transaction>, recurring: List<Recurring>, today: L
 
 @Composable
 fun WhatChangedCard(all: List<Transaction>, month: YearMonth, today: LocalDate) {
-    val changes = categoryChanges(all, month, today)
+    val changes = categoryChanges(all, month, today).take(5)
     if (changes.isEmpty()) return
-    SectionCard("What changed") {
-        changes.take(5).forEach {
-            val up = it.difference > 0
-            LabelledAmount(
-                it.category,
-                (if (up) "Up " else "Down ") + formatMoney(abs(it.difference)),
-                if (up) expenseColor() else incomeColor()
-            )
+    val running = month == YearMonth.from(today)
+    val before = if (running) "Same days last month" else "Month before"
+    val now = if (running) "This month" else "This period"
+    // One scale for every row, so bar lengths can be compared with each other.
+    val max = changes.maxOf { maxOf(it.now, it.before) }
+    SectionCard("What changed in spending") {
+        changes.forEach {
+            Column(Modifier.padding(bottom = 12.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(it.category, style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        (if (it.difference > 0) "\u25b2 " else "\u25bc ") +
+                            formatMoney(abs(it.difference)) +
+                            if (it.difference > 0) " more" else " less",
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                }
+                // Every figure here is money spent, so each one is shown in the spending colour.
+                LabelledAmount(now, formatMoney(it.now), expenseColor())
+                AmountBar(it.now, max, chartSpend())
+                LabelledAmount(before, formatMoney(it.before), expenseColor())
+                AmountBar(it.before, max, chartSpend().copy(alpha = 0.45f))
+            }
         }
-        Hint(
-            if (month == YearMonth.from(today)) "Compared with the same days last month."
-            else "Compared with the month before."
-        )
     }
 }
 
@@ -100,8 +120,8 @@ fun CushionCard(all: List<Transaction>, today: LocalDate) {
             Text("This appears once you have records from a finished month in the last six.")
             return@SectionCard
         }
-        LabelledAmount("Average income a month", formatMoney(result.averageIncome))
-        LabelledAmount("Average spending a month", formatMoney(result.averageSpend))
+        LabelledAmount("Average income a month", formatMoney(result.averageIncome), incomeColor())
+        LabelledAmount("Average spending a month", formatMoney(result.averageSpend), expenseColor())
         LabelledAmount("Balance today", formatMoney(result.balance))
         result.monthsCovered?.let {
             Text(
@@ -125,7 +145,7 @@ fun TaxCard(
     onPercentChange: (Int) -> Unit
 ) {
     var editing by rememberSaveable { mutableStateOf(false) }
-    SectionCard("Tax set-aside") {
+    SectionCard("Tax set-aside", modifier = Modifier.animateContentSize()) {
         if (percent == 0) {
             Text("Choose a share of your freelance income to keep aside.")
         } else {

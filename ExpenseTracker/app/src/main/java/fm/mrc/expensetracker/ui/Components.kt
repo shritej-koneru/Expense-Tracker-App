@@ -45,6 +45,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardColors
 import androidx.compose.material3.CardDefaults
@@ -67,6 +68,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -84,6 +87,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import fm.mrc.expensetracker.R
 import fm.mrc.expensetracker.domain.formatMoney
@@ -206,6 +210,17 @@ fun StatusPill(
 @Composable
 fun MonthSelector(month: YearMonth, onChange: (YearMonth) -> Unit) {
     val tapHaptic = rememberTapHaptic()
+    var picking by rememberSaveable { mutableStateOf(false) }
+    if (picking) {
+        MonthPickerDialog(
+            selected = month,
+            onPick = {
+                picking = false
+                onChange(it)
+            },
+            onDismiss = { picking = false }
+        )
+    }
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
@@ -225,10 +240,9 @@ fun MonthSelector(month: YearMonth, onChange: (YearMonth) -> Unit) {
             }) {
                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Previous month")
             }
-            // Tapping the name jumps back to the current month.
             TextButton(onClick = {
                 tapHaptic()
-                onChange(YearMonth.now())
+                picking = true
             }) {
                 AnimatedContent(
                     targetState = month,
@@ -250,6 +264,7 @@ fun MonthSelector(month: YearMonth, onChange: (YearMonth) -> Unit) {
                         )
                     }
                 }
+                Icon(Icons.Default.ArrowDropDown, contentDescription = "Choose month")
             }
             IconButton(onClick = {
                 tapHaptic()
@@ -297,7 +312,8 @@ fun AnimatedMoneyText(
     color: Color = MaterialTheme.colorScheme.onSurface,
     style: TextStyle = MaterialTheme.typography.titleMedium,
     fontWeight: FontWeight? = null,
-    prefix: String = ""
+    prefix: String = "",
+    textAlign: TextAlign? = null
 ) {
     // A Float holds only about 7 digits, so the animation runs from 0 to 1, never on the money.
     var from by remember { mutableLongStateOf(amountMinor) }
@@ -315,6 +331,7 @@ fun AnimatedMoneyText(
         color = color,
         style = style,
         fontWeight = fontWeight,
+        textAlign = textAlign,
         modifier = modifier
     )
 }

@@ -1,29 +1,50 @@
+@file:OptIn(ExperimentalMaterial3Api::class)
+
 package fm.mrc.expensetracker.ui
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import fm.mrc.expensetracker.data.Recurring
 import fm.mrc.expensetracker.data.Transaction
+import fm.mrc.expensetracker.domain.Totals
+import fm.mrc.expensetracker.domain.allMonths
 import fm.mrc.expensetracker.domain.byCategory
 import fm.mrc.expensetracker.domain.dailyAverage
+import fm.mrc.expensetracker.domain.dailySpend
 import fm.mrc.expensetracker.domain.formatMoney
 import fm.mrc.expensetracker.domain.inMonth
+import fm.mrc.expensetracker.domain.monthlyTotals
 import fm.mrc.expensetracker.domain.previousSpend
+import fm.mrc.expensetracker.domain.runningBalance
 import fm.mrc.expensetracker.domain.totals
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import kotlin.math.abs
 
+/** Analytics for one month, or for everything from the first record to now. */
 @Composable
 fun InsightsScreen(
     all: List<Transaction>,
@@ -31,111 +52,156 @@ fun InsightsScreen(
     taxPercent: Int,
     onTaxPercentChange: (Int) -> Unit,
     aiCard: @Composable () -> Unit,
+    allTime: Boolean,
+    onAllTimeChange: (Boolean) -> Unit,
     month: YearMonth,
     onMonthChange: (YearMonth) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val rows = all.inMonth(month)
-    val totals = rows.totals()
     val today = LocalDate.now()
+    val rows = remember(all, allTime, month) { if (allTime) all else all.inMonth(month) }
+    val totals = rows.totals()
+    val everyMonth = remember(all) { allMonths(all, today) }
+    val trendMonths = if (allTime) everyMonth else (5L downTo 0L).map { month.minusMonths(it) }
+    val trend = remember(all, trendMonths) { monthlyTotals(all, trendMonths) }
+    // A line from before the first record would only be a flat run of zeros.
+    val balanceMonths = trendMonths.filter { it >= everyMonth.first() }
+    val balances = remember(all, balanceMonths) { runningBalance(all, balanceMonths) }
+    val monthName = DateTimeFormatter.ofPattern("MMM yyyy")
+    val tapHaptic = rememberTapHaptic()
 
     Column(
         modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
+            .animateContentSize()
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        MonthSelector(month, onMonthChange)
-
-        SectionCard("Where you stand") {
-            LabelledAmount("Income", formatMoney(totals.income), incomeColor())
-            LabelledAmount("Spent", formatMoney(totals.expense), expenseColor())
-            LabelledAmount(
-                if (totals.net >= 0) "Saved" else "Overspent by",
-                formatMoney(abs(totals.net)),
-                if (totals.net >= 0) incomeColor() else expenseColor()
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            listOf(false to "By month", true to "All time").forEachIndexed { index, (value, label) ->
+                SegmentedButton(
+                    selected = allTime == value,
+                    onClick = {
+                        tapHaptic()
+                        onAllTimeChange(value)
+                    },
+                    shape = SegmentedButtonDefaults.itemShape(index, 2)
+                ) { Text(label) }
+            }
+        }
+        if (allTime) {
+            Text(
+                "${everyMonth.first().format(monthName)} to ${everyMonth.last().format(monthName)} · " +
+                    "${all.size} transactions",
+                style = MaterialTheme.typography.titleSmall,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
             )
-            totals.savingsRate?.let { LabelledAmount("Savings rate", "$it%") }
+        } else {
+            MonthSelector(month, onMonthChange)
         }
 
-        if (month == YearMonth.from(today)) SafeToSpendCard(all, recurring, today)
-        aiCard()
+        OverviewCard(totals)
+
+        SectionCard("Spending by category") {
+            val data = rows.byCategory(isIncome = false)
+            if (data.none { it.second > 0 }) Text("No spending in this period.")
+            else CategoryDonut(data, isIncome = false)
+        }
+        if (!allTime && totals.expense > 0) {
+            SectionCard("Daily spending") { DailyBars(month, dailySpend(all, month)) }
+        }
+        SectionCard("Income by category") {
+            val data = rows.byCategory(isIncome = true)
+            if (data.none { it.second > 0 }) Text("No income in this period.")
+            else CategoryDonut(data, isIncome = true)
+        }
+        SectionCard(if (allTime) "Month by month" else "Last 6 months") { MonthlyBars(trend) }
+        if (balanceMonths.size >= 2) {
+            SectionCard("Balance over time") { BalanceLine(balanceMonths, balances) }
+        }
 
         if (totals.expense > 0) {
             SectionCard("Spending habits") {
-                val previous = previousSpend(all, month, today)
-                val period = if (month == YearMonth.from(today)) {
-                    "the same days last month"
-                } else {
-                    "the month before"
-                }
-                val change = totals.expense - previous
-                Text(
-                    when {
-                        previous == 0L -> "No spending in $period to compare with."
-                        change == 0L -> "You spent the same as in $period."
-                        else -> "You spent ${formatMoney(abs(change))} " +
-                            (if (change > 0) "more" else "less") + " than in $period."
-                    },
-                    Modifier.padding(bottom = 8.dp)
-                )
-                if (month <= YearMonth.from(today)) {
+                val biggest = rows.filter { !it.isIncome }.maxByOrNull { it.amountMinor }
+                if (allTime) {
                     LabelledAmount(
-                        "Average per day",
-                        formatMoney(dailyAverage(totals.expense, month, today))
+                        "Average per month",
+                        formatMoney(totals.expense / everyMonth.size),
+                        expenseColor()
                     )
+                } else {
+                    if (month <= YearMonth.from(today)) {
+                        LabelledAmount(
+                            "Average per day",
+                            formatMoney(dailyAverage(totals.expense, month, today)),
+                            expenseColor()
+                        )
+                    }
+                    val previous = previousSpend(all, month, today)
+                    if (previous > 0) {
+                        LabelledAmount(
+                            if (month == YearMonth.from(today)) "Same days last month"
+                            else "The month before",
+                            formatMoney(previous),
+                            expenseColor()
+                        )
+                    }
                 }
-                rows.filter { !it.isIncome }.maxByOrNull { it.amountMinor }?.let {
+                biggest?.let {
                     LabelledAmount(
-                        "Biggest expense: " + it.description.ifBlank { it.category },
-                        formatMoney(it.amountMinor)
+                        "Biggest: " + it.description.ifBlank { it.category },
+                        formatMoney(it.amountMinor),
+                        expenseColor()
                     )
                 }
             }
         }
 
-        WhatChangedCard(all, month, today)
-        CategoryBreakdown("Spending by category", rows.byCategory(isIncome = false), isIncome = false)
-        CategoryBreakdown("Income by category", rows.byCategory(isIncome = true), isIncome = true)
-        SixMonthTrend(all, month)
+        // These look at a single month, or at today, so they stay out of the all-time view.
+        if (!allTime) {
+            WhatChangedCard(all, month, today)
+            if (month == YearMonth.from(today)) SafeToSpendCard(all, recurring, today)
+            aiCard()
+        }
         CushionCard(all, today)
-        TaxCard(all, month, taxPercent, onTaxPercentChange)
+        if (!allTime) TaxCard(all, month, taxPercent, onTaxPercentChange)
     }
 }
 
 @Composable
-private fun CategoryBreakdown(title: String, data: List<Pair<String, Long>>, isIncome: Boolean) {
-    SectionCard(title) {
-        if (data.isEmpty()) Text("Nothing recorded this month.")
-        val total = data.sumOf { it.second }
-        val color = if (isIncome) incomeColor() else expenseColor()
-        data.forEach { (category, value) ->
-            // total is above zero here unless old data holds zero or negative amounts.
-            val share = if (total > 0) " (${value * 100 / total}%)" else ""
-            LabelledAmount(category + share, formatMoney(value))
-            AmountBar(value, total, color)
+private fun OverviewCard(totals: Totals) {
+    SectionCard("Where you stand") {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            SavingsRing(totals.savingsRate)
+            Spacer(Modifier.width(16.dp))
+            Column(Modifier.weight(1f)) {
+                Figure("Income", totals.income, true)
+                Figure("Spent", totals.expense, false)
+                Figure(
+                    if (totals.net >= 0) "Saved" else "Overspent by",
+                    abs(totals.net),
+                    totals.net >= 0
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun SixMonthTrend(all: List<Transaction>, month: YearMonth) {
-    val months = (5L downTo 0L).map { month.minusMonths(it) }
-    val totals = months.map { all.inMonth(it).totals() }
-    val max = totals.maxOf { maxOf(it.income, it.expense) }
-
-    SectionCard("Last 6 months") {
-        months.zip(totals).forEach { (each, sum) ->
-            Text(
-                each.format(DateTimeFormatter.ofPattern("MMM yyyy")),
-                style = MaterialTheme.typography.labelLarge,
-                modifier = Modifier.padding(top = 8.dp)
-            )
-            LabelledAmount("Income", formatMoney(sum.income), incomeColor())
-            AmountBar(sum.income, max, incomeColor())
-            LabelledAmount("Spent", formatMoney(sum.expense), expenseColor())
-            AmountBar(sum.expense, max, expenseColor())
-        }
+private fun Figure(label: String, amount: Long, good: Boolean) {
+    Column(Modifier.padding(vertical = 3.dp)) {
+        Text(
+            label,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        AnimatedMoneyText(
+            amountMinor = amount,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            color = if (good) incomeColor() else expenseColor()
+        )
     }
 }

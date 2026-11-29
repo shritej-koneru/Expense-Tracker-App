@@ -1,5 +1,7 @@
 package fm.mrc.expensetracker.ui
 
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -7,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -20,6 +23,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -65,6 +69,7 @@ fun ToolsScreen(
     // Marking money received adds income, so ask first.
     var receivingId by rememberSaveable { mutableStateOf(NONE) }
     val today = LocalDate.now()
+    val tapHaptic = rememberTapHaptic()
 
     Column(
         modifier
@@ -73,7 +78,7 @@ fun ToolsScreen(
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        SectionCard("Recurring payments") {
+        SectionCard("Recurring payments", modifier = Modifier.animateContentSize()) {
             if (recurring.isEmpty()) {
                 Text("Add rent, subscriptions or EMIs that come round every month.")
             }
@@ -100,12 +105,23 @@ fun ToolsScreen(
                 }
                 HorizontalDivider()
             }
-            Button(onClick = { recurringId = NEW }, modifier = Modifier.padding(top = 8.dp)) {
+            val addRecurringInteraction = remember { MutableInteractionSource() }
+            Button(
+                onClick = {
+                    tapHaptic()
+                    recurringId = NEW
+                },
+                interactionSource = addRecurringInteraction,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .padding(top = 8.dp)
+                    .pressScale(addRecurringInteraction)
+            ) {
                 Text("Add recurring")
             }
         }
 
-        SectionCard("Pending client payments") {
+        SectionCard("Pending client payments", modifier = Modifier.animateContentSize()) {
             if (pending.isEmpty()) {
                 Text("Track money clients still owe you. It counts as income once received.")
             } else {
@@ -126,7 +142,18 @@ fun ToolsScreen(
                 }
                 HorizontalDivider()
             }
-            Button(onClick = { pendingId = NEW }, modifier = Modifier.padding(top = 8.dp)) {
+            val addPendingInteraction = remember { MutableInteractionSource() }
+            Button(
+                onClick = {
+                    tapHaptic()
+                    pendingId = NEW
+                },
+                interactionSource = addPendingInteraction,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .padding(top = 8.dp)
+                    .pressScale(addPendingInteraction)
+            ) {
                 Text("Add pending payment")
             }
         }
@@ -136,11 +163,44 @@ fun ToolsScreen(
                 "A backup holds all your records and settings. It is not encrypted, so keep it " +
                     "somewhere private, and keep a copy outside this phone."
             )
-            Button(onClick = onBackUp, modifier = Modifier.fillMaxWidth()) { Text("Save backup") }
-            OutlinedButton(onClick = onRestore, modifier = Modifier.fillMaxWidth()) {
+            val backupInteraction = remember { MutableInteractionSource() }
+            Button(
+                onClick = {
+                    tapHaptic()
+                    onBackUp()
+                },
+                interactionSource = backupInteraction,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .pressScale(backupInteraction)
+            ) { Text("Save backup") }
+            val restoreInteraction = remember { MutableInteractionSource() }
+            OutlinedButton(
+                onClick = {
+                    tapHaptic()
+                    onRestore()
+                },
+                interactionSource = restoreInteraction,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .pressScale(restoreInteraction)
+            ) {
                 Text("Restore from backup")
             }
-            OutlinedButton(onClick = onExportCsv, modifier = Modifier.fillMaxWidth()) {
+            val csvInteraction = remember { MutableInteractionSource() }
+            OutlinedButton(
+                onClick = {
+                    tapHaptic()
+                    onExportCsv()
+                },
+                interactionSource = csvInteraction,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .pressScale(csvInteraction)
+            ) {
                 Text("Export spreadsheet (CSV)")
             }
         }
