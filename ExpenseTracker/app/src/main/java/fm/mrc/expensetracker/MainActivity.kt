@@ -1,1041 +1,629 @@
+@file:OptIn(ExperimentalMaterial3Api::class)
+
 package fm.mrc.expensetracker
 
-import android.Manifest
-import android.content.Intent
-import android.net.Uri
-import android.os.Build
+import android.content.Context
 import android.os.Bundle
-import android.os.Environment
-import android.provider.Settings
-import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
-import androidx.compose.runtime.collectAsState
+import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Face
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.github.mikephil.charting.charts.PieChart
-import com.github.mikephil.charting.components.Legend
-import com.github.mikephil.charting.data.PieData
-import com.github.mikephil.charting.data.PieDataSet
-import com.github.mikephil.charting.data.PieEntry
-import com.github.mikephil.charting.formatter.PercentFormatter
-import com.patrykandpatrick.vico.compose.chart.Chart
-import com.patrykandpatrick.vico.compose.chart.line.lineChart
-import com.patrykandpatrick.vico.core.entry.FloatEntry
-import com.patrykandpatrick.vico.core.entry.entryModelOf
-import fm.mrc.expensetracker.data.CategorySum
-import fm.mrc.expensetracker.data.LocalDateTime
-import fm.mrc.expensetracker.data.Transaction
-import fm.mrc.expensetracker.data.ZoneOffset
+import fm.mrc.expensetracker.ai.categoryFromHistory
+import fm.mrc.expensetracker.ai.tipsSummary
+import fm.mrc.expensetracker.data.PendingPayment
+import fm.mrc.expensetracker.data.Recurring
+import fm.mrc.expensetracker.ui.AiTipsCard
+import fm.mrc.expensetracker.ui.AppOpeningSplash
+import fm.mrc.expensetracker.ui.BudgetsScreen
+import fm.mrc.expensetracker.ui.ChatScreen
+import fm.mrc.expensetracker.ui.HomeScreen
+import fm.mrc.expensetracker.ui.HomeSkeletonLoader
+import fm.mrc.expensetracker.ui.InsightsScreen
+import fm.mrc.expensetracker.ui.LiveTutorialOverlay
+import fm.mrc.expensetracker.ui.LocalTutorialTargetRegistry
+import fm.mrc.expensetracker.ui.PermissionsOnboardingScreen
+import fm.mrc.expensetracker.ui.RestoreDialog
+import fm.mrc.expensetracker.ui.SettingsScreen
+import fm.mrc.expensetracker.ui.Suggestion
+import fm.mrc.expensetracker.ui.ToolsScreen
+import fm.mrc.expensetracker.ui.TransactionEditor
+import fm.mrc.expensetracker.ui.TutorialCompletedOverlay
+import fm.mrc.expensetracker.ui.TutorialTargets
+import fm.mrc.expensetracker.ui.TypeFilter
+import fm.mrc.expensetracker.ui.overlayTutorialSteps
+import fm.mrc.expensetracker.ui.pressScale
+import fm.mrc.expensetracker.ui.rememberTapHaptic
+import fm.mrc.expensetracker.ui.tutorialTarget
 import fm.mrc.expensetracker.ui.theme.ExpenseTrackerTheme
+import fm.mrc.expensetracker.viewmodel.AiViewModel
+import fm.mrc.expensetracker.viewmodel.Tips
 import fm.mrc.expensetracker.viewmodel.TransactionViewModel
-import java.text.NumberFormat
-import java.util.Locale
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.ImeAction
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+import java.time.YearMonth
 
 class MainActivity : ComponentActivity() {
-    private val requestPermissionLauncher = registerForActivityResult(
-        ActivityResultContracts.RequestMultiplePermissions()
-    ) { permissions ->
-        val allGranted = permissions.entries.all { it.value }
-        if (allGranted) {
-            // Permissions granted, you can show a toast or snackbar here
-            Toast.makeText(this, "Storage permissions granted", Toast.LENGTH_SHORT).show()
-        } else {
-            // Show a message that the app needs permissions
-            Toast.makeText(
-                this,
-                "Storage permissions are required for saving data",
-                Toast.LENGTH_LONG
-            ).show()
-        }
-    }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        requestStoragePermissions()
         enableEdgeToEdge()
         setContent {
             ExpenseTrackerTheme {
-                HomeScreen()
+                Surface(Modifier.fillMaxSize()) { ExpenseTrackerScreen() }
             }
-        }
-    }
-
-    private fun requestStoragePermissions() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            // For Android 11 (API 30) and above
-            if (!Environment.isExternalStorageManager()) {
-                try {
-                    val intent = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION)
-                    intent.addCategory("android.intent.category.DEFAULT")
-                    intent.data = Uri.parse(String.format("package:%s", applicationContext.packageName))
-                    startActivity(intent)
-                } catch (e: Exception) {
-                    val intent = Intent()
-                    intent.action = Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION
-                    startActivity(intent)
-                }
-            }
-        } else {
-            // For Android 10 and below
-            requestPermissionLauncher.launch(
-                arrayOf(
-                    Manifest.permission.READ_EXTERNAL_STORAGE,
-                    Manifest.permission.WRITE_EXTERNAL_STORAGE
-                )
-            )
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun HomeScreen() {
-    val viewModel: TransactionViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
-    
-    val totalBalance by viewModel.totalBalance.collectAsState(initial = 0.0)
-    val totalIncome by viewModel.totalIncome.collectAsState(initial = 0.0)
-    val totalExpenses by viewModel.totalExpenses.collectAsState(initial = 0.0)
-    val transactions by viewModel.allTransactions.collectAsState(initial = emptyList())
-    
-    var showIncomeDialog by remember { mutableStateOf(false) }
-    var showExpenseDialog by remember { mutableStateOf(false) }
-    var showAnalyticsDialog by remember { mutableStateOf(false) }
-    
-    val listState = rememberLazyListState()
-    
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Expense Tracker") },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer
-                )
-            )
-        }
-    ) { padding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-        ) {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                // Balance Summary Section
-                item {
-                    BalanceSummaryCard(
-                        totalBalance = totalBalance,
-                        totalIncome = totalIncome,
-                        totalExpenses = totalExpenses
-                    )
-                }
-
-                // Action Buttons Section
-                item {
-                    ActionButtonsRow(
-                        onIncomeClick = { showIncomeDialog = true },
-                        onExpenseClick = { showExpenseDialog = true },
-                        onAnalyticsClick = { showAnalyticsDialog = true }
-                    )
-                }
-
-                // Transaction History
-                item {
-                    Text(
-                        text = "Transaction History",
-                        style = MaterialTheme.typography.titleLarge,
-                        modifier = Modifier.padding(vertical = 8.dp)
-                    )
-                }
-
-                if (transactions.isEmpty()) {
-                    item {
-                        Card(
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(
-                                text = "No transactions yet",
-                                modifier = Modifier
-                                    .padding(16.dp)
-                                    .align(Alignment.CenterHorizontally),
-                                style = MaterialTheme.typography.bodyMedium
-                            )
-                        }
-                    }
-                } else {
-                    items(transactions) { transaction ->
-                        TransactionItem(
-                            transaction = transaction,
-                            onDelete = { viewModel.deleteTransaction(transaction) }
-                        )
-                    }
-                }
-
-                // Add project credit at the bottom
-                item {
-                    Text(
-                        text = "Project by Design Thinking Group 1",
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 16.dp),
-                        textAlign = TextAlign.Center
-                    )
-                }
-            }
-
-        }
-    }
-    
-    if (showIncomeDialog) {
-        TransactionDialog(
-            isIncome = true,
-            onDismiss = { showIncomeDialog = false },
-            onSubmit = { description, amount, date, category ->
-                viewModel.addTransaction(
-                    description = description,
-                    amount = amount,
-                    isIncome = true,
-                    category = category,
-                    date = date
-                )
-                showIncomeDialog = false
-            }
-        )
-    }
-    
-    if (showExpenseDialog) {
-        TransactionDialog(
-            isIncome = false,
-            onDismiss = { showExpenseDialog = false },
-            onSubmit = { description, amount, date, category ->
-                viewModel.addTransaction(
-                    description = description,
-                    amount = amount,
-                    isIncome = false,
-                    category = category,
-                    date = date
-                )
-                showExpenseDialog = false
-            }
-        )
-    }
-    
-    if (showAnalyticsDialog) {
-        AnalyticsDialog(
-            onDismiss = { showAnalyticsDialog = false }
-        )
-    }
+private enum class Tab(val label: String) {
+    HOME("Home"), CHAT("Chat"), INSIGHTS("Insights"), BUDGETS("Budgets"), TOOLS("Tools")
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+private enum class TutorialStage {
+    OFF, PERMISSIONS, LIVE_OVERLAY, COMPLETED
+}
+
+private fun reminderText(
+    recurring: List<Recurring>,
+    pending: List<PendingPayment>,
+    today: LocalDate
+): String? {
+    val due = recurring.count { it.nextDue <= today.toEpochDay() }
+    val late = pending.count { it.dueDay < today.toEpochDay() }
+    return listOfNotNull(
+        if (due > 0) "Recurring payments due: $due" else null,
+        if (late > 0) "Overdue client payments: $late" else null
+    ).joinToString("\n").ifEmpty { null }
+}
+
+private const val NOT_EDITING = -1L
+private const val NEW_TRANSACTION = 0L
+private const val UI_PREFS = "ui_prefs"
+private const val KEY_TUTORIAL_DONE = "tutorial_completed"
+private const val KEY_SWIPE_ACTIONS = "swipe_actions_enabled"
+
 @Composable
-fun TransactionDialog(
-    isIncome: Boolean,
-    onDismiss: () -> Unit,
-    onSubmit: (String, Double, LocalDateTime, String) -> Unit
+private fun ExpenseTrackerScreen(
+    viewModel: TransactionViewModel = viewModel(),
+    aiViewModel: AiViewModel = viewModel()
 ) {
-    var description by remember { mutableStateOf("") }
-    var amount by remember { mutableStateOf("") }
-    var showDatePicker by remember { mutableStateOf(false) }
-    var selectedDate by remember { mutableStateOf(LocalDateTime.now()) }
-    var expanded by remember { mutableStateOf(false) }
-    var selectedCategory by remember { mutableStateOf("") }
+    val context = LocalContext.current
+    val prefs = remember(context) {
+        context.getSharedPreferences(UI_PREFS, Context.MODE_PRIVATE)
+    }
+    var showOpeningSplash by rememberSaveable { mutableStateOf(true) }
+    var swipeActionsEnabled by rememberSaveable {
+        mutableStateOf(prefs.getBoolean(KEY_SWIPE_ACTIONS, true))
+    }
+    var tutorialStage by rememberSaveable {
+        mutableStateOf(
+            if (prefs.getBoolean(KEY_TUTORIAL_DONE, false)) TutorialStage.OFF
+            else TutorialStage.PERMISSIONS
+        )
+    }
+    var overlayStepIndex by rememberSaveable { mutableIntStateOf(0) }
+    var isRevisitingTutorial by rememberSaveable { mutableStateOf(false) }
+    val targetBounds = remember { mutableStateMapOf<String, Rect>() }
 
-    val categories = if (isIncome) {
-        listOf("Salary", "Freelance", "Investment", "Other")
-    } else {
-        listOf("Food", "Transport", "Bills", "Shopping", "Other")
+    val ai by aiViewModel.state.collectAsStateWithLifecycle()
+    val chat by aiViewModel.chat.collectAsStateWithLifecycle()
+    val sending by aiViewModel.sending.collectAsStateWithLifecycle()
+    val tips by aiViewModel.tips.collectAsStateWithLifecycle()
+    var showSettings by rememberSaveable { mutableStateOf(false) }
+    val transactions by viewModel.transactions.collectAsStateWithLifecycle()
+    val budgets by viewModel.budgets.collectAsStateWithLifecycle()
+    val recurring by viewModel.recurring.collectAsStateWithLifecycle()
+    val pending by viewModel.pending.collectAsStateWithLifecycle()
+    val taxPercent by viewModel.taxPercent.collectAsStateWithLifecycle()
+    val restoreCandidate by viewModel.restoreCandidate.collectAsStateWithLifecycle()
+
+    var tab by rememberSaveable { mutableStateOf(Tab.HOME) }
+    var monthText by rememberSaveable { mutableStateOf(YearMonth.now().toString()) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var filter by rememberSaveable { mutableStateOf(TypeFilter.ALL) }
+    var editingId by rememberSaveable { mutableStateOf(NOT_EDITING) }
+    // The transaction a new one is being copied from, or 0.
+    var copyFromId by rememberSaveable { mutableStateOf(0L) }
+    // Held here so the list keeps its place while the editor is open.
+    val listState = rememberLazyListState()
+    val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val month = YearMonth.parse(monthText)
+    val onMonthChange = { picked: YearMonth -> monthText = picked.toString() }
+    val tapHaptic = rememberTapHaptic()
+
+    // Sync the live app tab & scroll position with the current overlay tutorial step.
+    LaunchedEffect(tutorialStage, overlayStepIndex) {
+        if (tutorialStage == TutorialStage.LIVE_OVERLAY) {
+            val step = overlayTutorialSteps.getOrNull(overlayStepIndex) ?: return@LaunchedEffect
+            when (step.targetId) {
+                TutorialTargets.HOME_SUMMARY -> {
+                    tab = Tab.HOME
+                    query = ""
+                    listState.animateScrollToItem(0)
+                }
+                TutorialTargets.HOME_ADD_FAB, TutorialTargets.TOP_SETTINGS -> tab = Tab.HOME
+                TutorialTargets.TAB_CHAT -> tab = Tab.CHAT
+                TutorialTargets.TAB_INSIGHTS -> tab = Tab.INSIGHTS
+                TutorialTargets.TAB_BUDGETS -> tab = Tab.BUDGETS
+                TutorialTargets.TAB_TOOLS -> tab = Tab.TOOLS
+            }
+        }
     }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(if (isIncome) "Add Income" else "Add Expense") },
-        text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                OutlinedTextField(
-                    value = description,
-                    onValueChange = { description = it },
-                    label = { Text("Description") },
-                    modifier = Modifier.fillMaxWidth()
-                )
+    val notify: (String) -> Unit = { message ->
+        scope.launch { snackbar.showSnackbar(message) }
+    }
 
-                OutlinedTextField(
-                    value = amount,
-                    onValueChange = { amount = it },
-                    label = { Text("Amount") },
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Number,
-                        imeAction = ImeAction.Done
-                    ),
-                    modifier = Modifier.fillMaxWidth()
-                )
+    val export = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/csv")
+    ) { uri ->
+        if (uri != null) {
+            viewModel.exportCsv(uri) { notify(if (it) "Exported" else "Export failed. Try again.") }
+        }
+    }
+    val backUp = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            viewModel.exportBackup(uri) {
+                notify(if (it) "Backup saved" else "Backup failed. Try again.")
+            }
+        }
+    }
+    // Any type: file managers often label a .json file as something else.
+    val pickBackup = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            viewModel.readBackup(uri) { notify("That file is not a usable backup. Nothing changed.") }
+        }
+    }
 
-                OutlinedTextField(
-                    value = selectedDate.format(fm.mrc.expensetracker.data.DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm")),
-                    onValueChange = {},
-                    label = { Text("Date & Time") },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { showDatePicker = true },
-                    enabled = false
-                )
+    AnimatedVisibility(
+        visible = showOpeningSplash,
+        enter = fadeIn(tween(150)),
+        exit = fadeOut(tween(280))
+    ) {
+        AppOpeningSplash(onFinished = { showOpeningSplash = false })
+    }
+    if (showOpeningSplash) return
 
-                ExposedDropdownMenuBox(
-                    expanded = expanded,
-                    onExpandedChange = { expanded = !expanded }
-                ) {
-                    OutlinedTextField(
-                        value = selectedCategory,
-                        onValueChange = {},
-                        label = { Text("Category") },
-                        readOnly = true,
-                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .menuAnchor()
-                    )
-                    ExposedDropdownMenu(
-                        expanded = expanded,
-                        onDismissRequest = { expanded = false }
-                    ) {
-                        categories.forEach { category ->
-                            DropdownMenuItem(
-                                text = { Text(category) },
-                                onClick = {
-                                    selectedCategory = category
-                                    expanded = false
-                                }
-                            )
-                        }
-                    }
+    AnimatedVisibility(
+        visible = tutorialStage == TutorialStage.PERMISSIONS,
+        enter = fadeIn(tween(240)),
+        exit = fadeOut(tween(240))
+    ) {
+        PermissionsOnboardingScreen(
+            isRevisiting = isRevisitingTutorial,
+            onContinue = {
+                overlayStepIndex = 0
+                tab = Tab.HOME
+                query = ""
+                tutorialStage = TutorialStage.LIVE_OVERLAY
+            },
+            onSkip = {
+                tutorialStage = TutorialStage.OFF
+                isRevisitingTutorial = false
+            }
+        )
+    }
+    if (tutorialStage == TutorialStage.PERMISSIONS) return
+
+    AnimatedVisibility(
+        visible = tutorialStage == TutorialStage.COMPLETED,
+        enter = fadeIn(tween(220)),
+        exit = fadeOut(tween(280))
+    ) {
+        TutorialCompletedOverlay(
+            onDone = {
+                prefs.edit().putBoolean(KEY_TUTORIAL_DONE, true).apply()
+                tab = Tab.HOME
+                tutorialStage = TutorialStage.OFF
+                isRevisitingTutorial = false
+            }
+        )
+    }
+    if (tutorialStage == TutorialStage.COMPLETED) return
+
+    val all = transactions
+    if (all == null) {
+        HomeSkeletonLoader()
+        return
+    }
+
+    restoreCandidate?.let { data ->
+        RestoreDialog(
+            data = data,
+            currentCount = all.size,
+            onCancel = viewModel::cancelRestore,
+            onConfirm = {
+                viewModel.confirmRestore {
+                    notify(if (it) "Backup restored" else "Restore failed. Nothing changed.")
                 }
             }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    amount.toDoubleOrNull()?.let { amountValue ->
-                        onSubmit(description, amountValue, selectedDate, selectedCategory)
+        )
+    }
+
+    AnimatedVisibility(
+        visible = showSettings,
+        enter = slideInVertically(tween(260)) { it / 12 } + fadeIn(tween(220)),
+        exit = slideOutVertically(tween(200)) { it / 12 } + fadeOut(tween(180))
+    ) {
+        SettingsScreen(
+            state = ai,
+            onConnect = aiViewModel::connect,
+            onChooseModel = aiViewModel::chooseModel,
+            onRemove = aiViewModel::remove,
+            onActivate = aiViewModel::activate,
+            onAutoCategorise = aiViewModel::setAutoCategorise,
+            swipeActionsEnabled = swipeActionsEnabled,
+            onSwipeActionsChange = { enabled ->
+                swipeActionsEnabled = enabled
+                prefs.edit().putBoolean(KEY_SWIPE_ACTIONS, enabled).apply()
+            },
+            onRevisitTutorial = {
+                showSettings = false
+                editingId = NOT_EDITING
+                tab = Tab.HOME
+                overlayStepIndex = 0
+                isRevisitingTutorial = true
+                tutorialStage = TutorialStage.PERMISSIONS
+            },
+            onClose = { showSettings = false }
+        )
+    }
+    if (showSettings) return
+
+    if (editingId != NOT_EDITING) {
+        val original = all.firstOrNull { it.id == editingId }
+        if (original != null || editingId == NEW_TRANSACTION) {
+            // A new key gives the form fresh fields when it switches to a copy.
+            key(editingId, copyFromId) {
+                TransactionEditor(
+                    original = original,
+                    template = if (editingId == NEW_TRANSACTION) {
+                        all.firstOrNull { it.id == copyFromId }
+                    } else null,
+                    suggest = { note, isIncome, amount ->
+                        // What you chose last time wins, and needs no network.
+                        categoryFromHistory(all, note, isIncome)
+                            ?.let { Suggestion(it, "Suggested from your earlier entries") }
+                            ?: aiViewModel.suggestCategory(note, isIncome, amount)
+                                ?.let { Suggestion(it, "Suggested by AI. Tap another to change it") }
+                    },
+                    onCopy = {
+                        copyFromId = it.id
+                        editingId = NEW_TRANSACTION
+                    },
+                    onSave = viewModel::save,
+                    onDelete = { deleted ->
+                        viewModel.delete(deleted)
+                        editingId = NOT_EDITING
+                        scope.launch {
+                            val result = snackbar.showSnackbar(
+                                "Transaction deleted",
+                                actionLabel = "Undo",
+                                duration = SnackbarDuration.Long
+                            )
+                            if (result == SnackbarResult.ActionPerformed) viewModel.save(deleted)
+                        }
+                    },
+                    onClose = { editingId = NOT_EDITING }
+                )
+            }
+            return
+        }
+    }
+
+    val isHomeScrolled by remember {
+        derivedStateOf {
+            tab == Tab.HOME && (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 24)
+        }
+    }
+    val topBarColor by animateColorAsState(
+        targetValue = if (isHomeScrolled) MaterialTheme.colorScheme.surfaceContainerLow
+        else MaterialTheme.colorScheme.surface,
+        animationSpec = tween(220),
+        label = "topBarColor"
+    )
+
+    CompositionLocalProvider(
+        LocalTutorialTargetRegistry provides { id, rect -> targetBounds[id] = rect }
+    ) {
+        Box(Modifier.fillMaxSize()) {
+            Scaffold(
+                topBar = {
+                    Column {
+                        TopAppBar(
+                            title = { Text("Expense Tracker") },
+                            colors = TopAppBarDefaults.topAppBarColors(containerColor = topBarColor),
+                            actions = {
+                                IconButton(
+                                    onClick = {
+                                        tapHaptic()
+                                        export.launch("expenses-${LocalDate.now()}.csv")
+                                    },
+                                    enabled = all.isNotEmpty()
+                                ) {
+                                    Icon(Icons.Default.Share, contentDescription = "Export all to CSV")
+                                }
+                                IconButton(
+                                    onClick = {
+                                        tapHaptic()
+                                        showSettings = true
+                                    },
+                                    modifier = Modifier.tutorialTarget(TutorialTargets.TOP_SETTINGS)
+                                ) {
+                                    Icon(Icons.Default.Settings, contentDescription = "Settings")
+                                }
+                            }
+                        )
+                        AnimatedVisibility(visible = isHomeScrolled, enter = fadeIn(), exit = fadeOut()) {
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                        }
                     }
                 },
-                enabled = description.isNotBlank() && 
-                         amount.isNotBlank() && 
-                         selectedCategory.isNotBlank()
-            ) {
-                Text("Submit")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancel")
-            }
-        }
-    )
-
-    if (showDatePicker) {
-        val datePickerState = rememberDatePickerState()
-        DatePickerDialog(
-            onDismissRequest = { showDatePicker = false },
-            confirmButton = {
-                TextButton(onClick = {
-                    datePickerState.selectedDateMillis?.let {
-                        selectedDate = LocalDateTime.ofEpochSecond(
-                            it / 1000,
-                            0,
-                            ZoneOffset.UTC
+                bottomBar = {
+                    NavigationBar {
+                        Tab.values().forEach {
+                            val targetMod = when (it) {
+                                Tab.CHAT -> Modifier.tutorialTarget(TutorialTargets.TAB_CHAT)
+                                Tab.INSIGHTS -> Modifier.tutorialTarget(TutorialTargets.TAB_INSIGHTS)
+                                Tab.BUDGETS -> Modifier.tutorialTarget(TutorialTargets.TAB_BUDGETS)
+                                Tab.TOOLS -> Modifier.tutorialTarget(TutorialTargets.TAB_TOOLS)
+                                Tab.HOME -> Modifier
+                            }
+                            NavigationBarItem(
+                                selected = tab == it,
+                                onClick = {
+                                    if (tab != it) tapHaptic()
+                                    tab = it
+                                },
+                                modifier = targetMod,
+                                icon = {
+                                    Icon(
+                                        when (it) {
+                                            Tab.HOME -> Icons.Default.Home
+                                            Tab.CHAT -> Icons.Default.Face
+                                            Tab.INSIGHTS -> Icons.Default.DateRange
+                                            Tab.BUDGETS -> Icons.Default.Star
+                                            Tab.TOOLS -> Icons.Default.Build
+                                        },
+                                        contentDescription = null
+                                    )
+                                },
+                                label = { Text(it.label) }
+                            )
+                        }
+                    }
+                },
+                floatingActionButton = {
+                    AnimatedVisibility(
+                        visible = tab == Tab.HOME,
+                        enter = scaleIn(spring(dampingRatio = Spring.DampingRatioMediumBouncy)) + fadeIn(),
+                        exit = scaleOut(tween(150)) + fadeOut(tween(150))
+                    ) {
+                        val fabInteraction = remember { MutableInteractionSource() }
+                        ExtendedFloatingActionButton(
+                            onClick = {
+                                tapHaptic()
+                                copyFromId = 0
+                                editingId = NEW_TRANSACTION
+                            },
+                            interactionSource = fabInteraction,
+                            modifier = Modifier
+                                .tutorialTarget(TutorialTargets.HOME_ADD_FAB)
+                                .pressScale(fabInteraction, pressedScale = 0.94f),
+                            icon = { Icon(Icons.Default.Add, contentDescription = null) },
+                            text = { Text("Add") }
                         )
                     }
-                    showDatePicker = false
-                }) {
-                    Text("OK")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDatePicker = false }) {
-                    Text("Cancel")
-                }
-            }
-        ) {
-            DatePicker(state = datePickerState)
-        }
-    }
-}
-
-@Composable
-fun AnalyticsDialog(
-    onDismiss: () -> Unit
-) {
-    val viewModel: TransactionViewModel = viewModel()
-    val incomeByCategory by viewModel.incomeByCategory.collectAsState(initial = emptyList())
-    val expensesByCategory by viewModel.expensesByCategory.collectAsState(initial = emptyList())
-    val totalIncome by viewModel.totalIncome.collectAsState(initial = 0.0)
-    val totalExpenses by viewModel.totalExpenses.collectAsState(initial = 0.0)
-    val transactions by viewModel.allTransactions.collectAsState(initial = emptyList())
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Analytics") },
-        text = {
-            Box(
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                val scrollState = rememberScrollState()
-                Column(
-                    modifier = Modifier
-                        .verticalScroll(scrollState)
-                        .padding(vertical = 8.dp, horizontal = 4.dp)
-                ) {
-                    // Summary Card
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 8.dp)
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(16.dp)
-                        ) {
-                            Text(
-                                "Summary",
-                                style = MaterialTheme.typography.titleMedium
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Column {
-                                    Text(
-                                        "Total Income",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                snackbarHost = { SnackbarHost(snackbar) }
+            ) { padding ->
+                val content = Modifier.padding(padding)
+                AnimatedContent(
+                    targetState = tab,
+                    transitionSpec = {
+                        fadeIn(tween(200)) togetherWith fadeOut(tween(150))
+                    },
+                    label = "tabTransition"
+                ) { currentTab ->
+                    when (currentTab) {
+                        Tab.HOME -> HomeScreen(
+                            all = all,
+                            budgets = budgets,
+                            reminder = reminderText(recurring, pending, LocalDate.now()),
+                            onOpenTools = { tab = Tab.TOOLS },
+                            month = month,
+                            onMonthChange = onMonthChange,
+                            query = query,
+                            onQueryChange = { query = it },
+                            filter = filter,
+                            onFilterChange = { filter = it },
+                            onOpen = { editingId = it.id },
+                            swipeActionsEnabled = swipeActionsEnabled,
+                            onCopyTransaction = { tx ->
+                                copyFromId = tx.id
+                                editingId = NEW_TRANSACTION
+                            },
+                            onDeleteTransaction = { deleted ->
+                                viewModel.delete(deleted)
+                                scope.launch {
+                                    val result = snackbar.showSnackbar(
+                                        "Transaction deleted",
+                                        actionLabel = "Undo",
+                                        duration = SnackbarDuration.Long
                                     )
-                                    Text(
-                                        formatCurrency(totalIncome),
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = Color(0xFF00C853)
-                                    )
+                                    if (result == SnackbarResult.ActionPerformed) viewModel.save(deleted)
                                 }
-                                Column(horizontalAlignment = Alignment.End) {
-                                    Text(
-                                        "Total Expenses",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    Text(
-                                        formatCurrency(totalExpenses),
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = Color(0xFFD32F2F)
-                                    )
-                                }
-                            }
-                            
-                            // Savings Rate
-                            if (totalIncome > 0) {
-                                Spacer(modifier = Modifier.height(16.dp))
-                                val savingsRate = ((totalIncome - totalExpenses) / totalIncome * 100)
-                                    .coerceIn(0.0, 100.0)
-                                Text(
-                                    "Savings Rate",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            listState = listState,
+                            modifier = content
+                        )
+                        Tab.CHAT -> ChatScreen(
+                            ready = ai.ready,
+                            providerName = ai.active?.label,
+                            messages = chat,
+                            sending = sending,
+                            onSend = aiViewModel::send,
+                            onUndo = aiViewModel::undo,
+                            onClear = aiViewModel::clearChat,
+                            onOpenEntry = { editingId = it.id },
+                            onOpenSettings = { showSettings = true },
+                            modifier = content.consumeWindowInsets(padding).imePadding()
+                        )
+                        Tab.INSIGHTS -> InsightsScreen(
+                            all = all,
+                            recurring = recurring,
+                            taxPercent = taxPercent,
+                            onTaxPercentChange = viewModel::setTaxPercent,
+                            aiCard = {
+                                AiTipsCard(
+                                    ready = ai.ready,
+                                    tips = tips[monthText] ?: Tips(),
+                                    onGet = {
+                                        aiViewModel.getTips(
+                                            monthText,
+                                            tipsSummary(all, budgets, recurring, pending, month, LocalDate.now())
+                                        )
+                                    },
+                                    onOpenSettings = { showSettings = true }
                                 )
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        String.format("%.1f%%", savingsRate),
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = if (savingsRate > 20) Color(0xFF00C853) else Color(0xFFD32F2F)
-                                    )
-                                    LinearProgressIndicator(
-                                        progress = (savingsRate / 100).toFloat(),
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .padding(horizontal = 8.dp)
-                                            .height(8.dp),
-                                        color = if (savingsRate > 20) Color(0xFF00C853) else Color(0xFFD32F2F)
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    // Income Categories Chart
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 8.dp)
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(16.dp)
-                        ) {
-                            Text(
-                                "Income by Category",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = Color(0xFF2E7D32)
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-                            CategoryChart(
-                                categories = incomeByCategory,
-                                total = totalIncome,
-                                isIncome = true
-                            )
-                        }
-                    }
-
-                    // Expenses Categories Chart
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 8.dp)
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(16.dp)
-                        ) {
-                            Text(
-                                "Expenses by Category",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = Color(0xFFC62828)
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-                            CategoryChart(
-                                categories = expensesByCategory,
-                                total = totalExpenses,
-                                isIncome = false
-                            )
-                        }
-                    }
-
-                    // Income Pie Chart
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 8.dp)
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(16.dp)
-                        ) {
-                            Text(
-                                "Income Distribution",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = Color(0xFF2E7D32)
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-                            PieChart(
-                                data = incomeByCategory,
-                                total = totalIncome,
-                                isIncome = true,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(200.dp)
-                            )
-                        }
-                    }
-
-                    // Expense Pie Chart
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 8.dp)
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(16.dp)
-                        ) {
-                            Text(
-                                "Expense Distribution",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = Color(0xFFC62828)
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-                            PieChart(
-                                data = expensesByCategory,
-                                total = totalExpenses,
-                                isIncome = false,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(200.dp)
-                            )
-                        }
-                    }
-
-                    // Transaction Timeline
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 8.dp)
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(16.dp)
-                        ) {
-                            Text(
-                                "Transaction Timeline",
-                                style = MaterialTheme.typography.titleMedium
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-                            TransactionLineChart(
-                                transactions = transactions,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(200.dp)
-                            )
-                        }
+                            },
+                            month = month,
+                            onMonthChange = onMonthChange,
+                            modifier = content
+                        )
+                        Tab.BUDGETS -> BudgetsScreen(
+                            all, budgets, month, onMonthChange, viewModel::setBudget, content
+                        )
+                        Tab.TOOLS -> ToolsScreen(
+                            recurring = recurring,
+                            pending = pending,
+                            onSaveRecurring = viewModel::saveRecurring,
+                            onDeleteRecurring = viewModel::deleteRecurring,
+                            onSettleRecurring = viewModel::settleRecurring,
+                            onSavePending = viewModel::savePending,
+                            onDeletePending = viewModel::deletePending,
+                            onReceivePending = {
+                                viewModel.receivePending(it)
+                                notify("Added to income")
+                            },
+                            onBackUp = { backUp.launch("expense-backup-${LocalDate.now()}.json") },
+                            onRestore = { pickBackup.launch(arrayOf("*/*")) },
+                            onExportCsv = { export.launch("expenses-${LocalDate.now()}.csv") },
+                            modifier = content
+                        )
                     }
                 }
-
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Close")
-            }
-        }
-    )
-}
 
-@Composable
-fun CategoryChart(
-    categories: List<CategorySum>,
-    total: Double,
-    isIncome: Boolean
-) {
-    Column {
-        categories.forEach { category ->
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 4.dp)
+            // Live-UI spotlight coach-mark overlay
+            AnimatedVisibility(
+                visible = tutorialStage == TutorialStage.LIVE_OVERLAY,
+                enter = fadeIn(tween(240)),
+                exit = fadeOut(tween(200))
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = category.category,
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Column(horizontalAlignment = Alignment.End) {
-                        Text(
-                            text = formatCurrency(category.total),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = if (isIncome) Color(0xFF00C853) else Color(0xFFD32F2F),
-                            fontWeight = FontWeight.Bold
-                        )
-                        if (total > 0) {
-                            Text(
-                                text = String.format("%.1f%%", (category.total / total * 100)),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                val currentStep = overlayTutorialSteps[overlayStepIndex]
+                LiveTutorialOverlay(
+                    stepIndex = overlayStepIndex,
+                    totalSteps = 1 + overlayTutorialSteps.size,
+                    step = currentStep,
+                    targetWindowBounds = targetBounds[currentStep.targetId],
+                    onTargetTap = if (currentStep.targetId == TutorialTargets.HOME_ADD_FAB) {
+                        {
+                            copyFromId = 0
+                            editingId = NEW_TRANSACTION
                         }
+                    } else null,
+                    onBack = {
+                        if (overlayStepIndex == 0) {
+                            tutorialStage = TutorialStage.PERMISSIONS
+                        } else {
+                            overlayStepIndex -= 1
+                        }
+                    },
+                    onNext = {
+                        if (overlayStepIndex < overlayTutorialSteps.lastIndex) {
+                            overlayStepIndex += 1
+                        } else {
+                            tutorialStage = TutorialStage.COMPLETED
+                        }
+                    },
+                    onSkip = {
+                        tutorialStage = TutorialStage.COMPLETED
                     }
-                }
-                
-                LinearProgressIndicator(
-                    progress = calculateProgress(category.total, categories.maxByOrNull { it.total }?.total ?: 1.0),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(8.dp)
-                        .padding(top = 4.dp),
-                    color = if (isIncome) Color(0xFF00C853) else Color(0xFFD32F2F),
-                    trackColor = MaterialTheme.colorScheme.surfaceVariant
                 )
             }
         }
-        
-        if (categories.isEmpty()) {
-            Text(
-                text = "No ${if (isIncome) "income" else "expenses"} recorded yet",
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.padding(vertical = 8.dp),
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
     }
-}
-
-private fun calculateProgress(value: Double, max: Double): Float {
-    return if (max > 0) (value / max).toFloat() else 0f
-}
-
-@Composable
-fun BalanceSummaryCard(
-    totalBalance: Double,
-    totalIncome: Double,
-    totalExpenses: Double,
-    modifier: Modifier = Modifier
-) {
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.primaryContainer
-        )
-    ) {
-        Column(
-            modifier = Modifier
-                .padding(16.dp)
-                .fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Text(
-                text = "Total Balance",
-                style = MaterialTheme.typography.titleMedium
-            )
-            Text(
-                text = formatCurrency(totalBalance),
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold,
-                color = if (totalBalance >= 0) Color(0xFF00C853) else Color(0xFFD32F2F),
-                modifier = Modifier.padding(vertical = 8.dp)
-            )
-            
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Card(
-                    colors = CardDefaults.cardColors(
-                        containerColor = Color(0xFFE8F5E9)
-                    ),
-                    modifier = Modifier.weight(1f).padding(end = 8.dp)
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .padding(8.dp)
-                            .fillMaxWidth(),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text(
-                            text = "Income",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = Color(0xFF2E7D32)
-                        )
-                        Text(
-                            text = formatCurrency(totalIncome),
-                            color = Color(0xFF00C853),
-                            fontWeight = FontWeight.Bold,
-                            style = MaterialTheme.typography.titleMedium
-                        )
-                    }
-                }
-                
-                Card(
-                    colors = CardDefaults.cardColors(
-                        containerColor = Color(0xFFFFEBEE)
-                    ),
-                    modifier = Modifier.weight(1f).padding(start = 8.dp)
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .padding(8.dp)
-                            .fillMaxWidth(),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text(
-                            text = "Expenses",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = Color(0xFFC62828)
-                        )
-                        Text(
-                            text = formatCurrency(totalExpenses),
-                            color = Color(0xFFD32F2F),
-                            fontWeight = FontWeight.Bold,
-                            style = MaterialTheme.typography.titleMedium
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun ActionButtonsRow(
-    onIncomeClick: () -> Unit,
-    onExpenseClick: () -> Unit,
-    onAnalyticsClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceEvenly
-    ) {
-        Button(
-            onClick = onIncomeClick,
-            colors = ButtonDefaults.buttonColors(
-                containerColor = Color(0xFF00C853)
-            ),
-            modifier = Modifier
-                .weight(1f)
-                .padding(horizontal = 4.dp)
-        ) {
-            Icon(Icons.Default.Add, contentDescription = "Add Income")
-            Spacer(Modifier.width(4.dp))
-            Text("Income")
-        }
-        
-        Button(
-            onClick = onExpenseClick,
-            colors = ButtonDefaults.buttonColors(
-                containerColor = Color(0xFFD32F2F)
-            ),
-            modifier = Modifier
-                .weight(1f)
-                .padding(horizontal = 4.dp)
-        ) {
-            Icon(Icons.Default.Add, contentDescription = "Add Expense")
-            Spacer(Modifier.width(4.dp))
-            Text("Expense")
-        }
-        
-        Button(
-            onClick = onAnalyticsClick,
-            colors = ButtonDefaults.buttonColors(
-                containerColor = MaterialTheme.colorScheme.primary
-            ),
-            modifier = Modifier
-                .weight(1f)
-                .padding(horizontal = 4.dp)
-        ) {
-            Icon(
-                imageVector = Icons.Default.Info,
-                contentDescription = "Analytics"
-            )
-            Spacer(Modifier.width(4.dp))
-            Text("Analytics")
-        }
-    }
-}
-
-@Composable
-fun TransactionItem(
-    transaction: Transaction,
-    onDelete: () -> Unit
-) {
-    var showDeleteDialog by remember { mutableStateOf(false) }
-
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = if (transaction.isIncome) 
-                Color(0xFFE8F5E9) else Color(0xFFFFEBEE)
-        )
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = transaction.description,
-                    style = MaterialTheme.typography.titleMedium
-                )
-                Text(
-                    text = transaction.category,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Text(
-                    text = transaction.date.format(
-                        fm.mrc.expensetracker.data.DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm")
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            
-            Column(
-                horizontalAlignment = Alignment.End
-            ) {
-                Text(
-                    text = formatCurrency(transaction.amount),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = if (transaction.isIncome) Color(0xFF00C853) else Color(0xFFD32F2F)
-                )
-                IconButton(onClick = { showDeleteDialog = true }) {
-                    Icon(
-                        imageVector = Icons.Default.Delete,
-                        contentDescription = "Delete",
-                        tint = MaterialTheme.colorScheme.error
-                    )
-                }
-            }
-        }
-    }
-
-    if (showDeleteDialog) {
-        AlertDialog(
-            onDismissRequest = { showDeleteDialog = false },
-            title = { Text("Delete Transaction") },
-            text = { Text("Are you sure you want to delete this transaction?") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        onDelete()
-                        showDeleteDialog = false
-                    }
-                ) {
-                    Text("Delete")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDeleteDialog = false }) {
-                    Text("Cancel")
-                }
-            }
-        )
-    }
-}
-
-private fun formatCurrency(amount: Double): String {
-    return NumberFormat.getCurrencyInstance(Locale.getDefault()).format(amount)
-}
-
-@Composable
-fun PieChart(
-    data: List<CategorySum>,
-    total: Double,
-    isIncome: Boolean,
-    modifier: Modifier = Modifier
-) {
-    if (data.isEmpty() || total == 0.0) {
-        Box(
-            modifier = modifier,
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = "No ${if (isIncome) "income" else "expenses"} data available",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        return
-    }
-
-    val context = LocalContext.current
-    val pieColors = if (isIncome) {
-        listOf(
-            android.graphics.Color.parseColor("#00C853"),
-            android.graphics.Color.parseColor("#43A047"),
-            android.graphics.Color.parseColor("#66BB6A"),
-            android.graphics.Color.parseColor("#81C784"),
-            android.graphics.Color.parseColor("#A5D6A7")
-        )
-    } else {
-        listOf(
-            android.graphics.Color.parseColor("#D32F2F"),
-            android.graphics.Color.parseColor("#E53935"),
-            android.graphics.Color.parseColor("#F44336"),
-            android.graphics.Color.parseColor("#EF5350"),
-            android.graphics.Color.parseColor("#E57373")
-        )
-    }
-
-    AndroidView(
-        factory = { context ->
-            PieChart(context).apply {
-                description.isEnabled = false
-                isDrawHoleEnabled = true
-                setHoleColor(android.graphics.Color.TRANSPARENT)
-                legend.isEnabled = true
-                legend.verticalAlignment = Legend.LegendVerticalAlignment.CENTER
-                legend.horizontalAlignment = Legend.LegendHorizontalAlignment.RIGHT
-                legend.orientation = Legend.LegendOrientation.VERTICAL
-                legend.setDrawInside(false)
-            }
-        },
-        modifier = modifier,
-        update = { chart ->
-            val entries = data.map { category ->
-                PieEntry(
-                    category.total.toFloat(),
-                    category.category
-                )
-            }
-
-            val dataSet = PieDataSet(entries, "").apply {
-                colors = pieColors
-                valueTextSize = 12f
-                valueFormatter = PercentFormatter(chart)
-            }
-
-            chart.data = PieData(dataSet)
-            chart.invalidate()
-        }
-    )
-}
-
-@Composable
-fun TransactionLineChart(
-    transactions: List<Transaction>,
-    modifier: Modifier = Modifier
-) {
-    if (transactions.isEmpty()) {
-        Box(
-            modifier = modifier,
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = "No transaction data available",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        return
-    }
-
-    val chartEntryModel = remember(transactions) {
-        val sortedTransactions = transactions.sortedBy { it.date.toEpochSecond(fm.mrc.expensetracker.data.ZoneOffset.UTC) }
-        val entries = sortedTransactions.mapIndexed { index, transaction ->
-            val amount = if (transaction.isIncome) transaction.amount else -transaction.amount
-            FloatEntry(index.toFloat(), amount.toFloat())
-        }
-        entryModelOf(entries)
-    }
-
-    Chart(
-        chart = lineChart(),
-        model = chartEntryModel,
-        modifier = modifier
-    )
 }

@@ -1,130 +1,143 @@
 # Manual Expense Tracker
 
-Welcome to the Manual Expense Tracker app! This is a simple and intuitive offline mobile application designed to help you manually track your income and expenses, giving you better control over your finances. The app also provides basic analytics to visualize your financial habits.
+An offline Android app for tracking income and spending, and seeing where your money goes.
+Records are stored on your phone. The only permission is internet access, which is used for
+the optional AI features and only after you add your own API key.
 
----
+## Features
 
-## 📖 About the App
+- **Quick entry:** tap **Add**, type the amount, tap a category and save. The note is optional.
+  The amount box also works out sums such as `120+45`.
+- **Copy as new:** open a past transaction to record it again with the current date.
+- **Edit and delete:** tap any transaction. A deletion can be undone for a few seconds.
+- **Search and filter:** search notes and categories across all months, or show only income or expenses.
+- **Monthly view:** income, spending and what is left, plus your all-time balance.
+- **Insights:** savings rate, change from last month, daily average, biggest expense, category
+  breakdowns and a six month trend.
+- **More insights:** safe amount to spend per day, a month-end spending estimate, category
+  changes, a freelance cushion (how long your balance would last) and a tax set-aside based on
+  a percentage you choose. The set-aside is your own rule, not a tax calculation.
+- **Budgets:** set a monthly limit per category and get a warning when you go over.
+- **Recurring payments:** monthly rent, subscriptions or EMIs. The Home screen says when one is
+  due; there are no phone notifications. Tap **Record** or **Skip**.
+- **Pending client payments:** track what clients owe. **Mark received** adds it as Freelance income.
+- **Backup and restore:** save everything to a file and load it back.
+- **CSV export:** save every transaction to a file you can open in a spreadsheet.
+- Light and dark themes with an emerald colour scheme.
+- **First-time tour:** a short walkthrough over the real screens. Replay it from **Settings**.
+- **Swipe actions:** swipe a transaction right to copy it or left to delete it, with Undo. You
+  can turn this off in **Settings**.
 
-The Manual Expense Tracker app allows users to:
-- Log income and expenses manually.
-- View a summary of their financial status, including total income, total expenses, and current balance.
-- Analyze their spending habits with intuitive pie charts and line graphs.
+All amounts are in Indian rupees (₹).
 
-This app is completely offline, ensuring your data remains private and accessible at all times.
+## AI features (optional)
 
----
+Open **Settings** (the gear at the top), choose a provider, paste your API key and tap
+**Save and test**. NVIDIA, Claude (Anthropic), OpenAI, Google Gemini, OpenRouter and Groq are
+supported. The app reads the provider's model list and sends a very small test request to likely
+models, then to basic ones, and keeps the first that answers. If none does, it shows an error and
+saves nothing. You can pick another model with **Change model**. Providers may charge for requests.
 
-## ✨ Features
+- **Chat:** describe what happened. Complete entries are saved at once and can be undone. The
+  assistant asks for anything missing, such as the amount. Check what it saved.
+- **Auto-categorise:** type a note when adding an entry. A note you have used before is matched
+  on the phone. Otherwise AI suggests a category. Your own choice is never replaced.
+- **AI tips:** in Insights. They can be wrong and are not financial advice.
 
-### 1. **Income & Expense Management**
-   - Add income with details like notes, amount, and date.
-   - Add expenses categorized by type, such as food, transportation, bills, etc.
-   - Maintain a detailed log of your transactions.
+What is sent to the provider you choose:
 
-### 2. **Analytics**
-   - **Pie Chart**: Visual representation of your expenses categorized by type.
-   - **Line Graph**: Track income and expenses over time.
-   - Summary statistics showing total income, expenses, and remaining balance.
+| Feature | Sent |
+| --- | --- |
+| Chat | What you type, and entries saved earlier in the same chat |
+| Auto-categorise | The note and amount being entered |
+| AI tips | Monthly and category totals, budgets, recurring and pending totals, balance averages. No notes or client names |
 
-### 3. **User-Friendly Interface**
-   - Minimalistic and clean design.
-   - Easy navigation between different sections.
+API keys are encrypted using the Android Keystore. They are left out of the app's backup files
+and Android backups, so add them again on a new phone. The chat is cleared when the app closes.
 
-### 4. **Offline Functionality**
-   - Operates completely offline; no internet required.
+### Testing the AI code against NVIDIA
 
----
+The live tests are skipped unless the `NVIDIA_API_KEY` environment variable is set. Never write a
+key into a file in this project.
 
-## 🛠️ Setup Instructions
+```bash
+NVIDIA_API_KEY=your-key ./gradlew testDebugUnitTest --rerun --no-daemon
+```
 
-1. **Download and Install**  
-   Download the APK file from [Here](https://github.com/shritej-koneru/Expense-Tracker-App/releases) and install it on your Android device. Ensure your device supports Android 6.0 or above.
+Running them repeatedly can reach NVIDIA's rate limit.
 
-2. **First Time Setup**  
-   - Launch the app.
-   - Start adding income and expense records.
+## Backups
 
-3. **Explore Analytics**  
-   Navigate to the **Analytics** section to view graphical insights into your financial activity.
+Cloud backup of the database is turned off, so your records do not go to Google Drive. Use
+**Tools > Save backup** regularly and keep the file somewhere other than your phone. It holds all
+transactions, budgets, recurring and pending payments and the tax percentage. It is **not
+encrypted**.
 
----
+**Restore from backup** replaces everything in the app. The whole file is checked first, and a
+damaged file changes nothing. CSV export is for spreadsheets and cannot be restored.
 
-## 🚀 Usage Instructions
+## Requirements
 
-1. **Home Page**  
-   - Displays your financial summary, including total income, expenses, and balance.  
-   - Quick access to add income, add expense, and view analytics.
+Android 8.0 (API 26) or newer.
 
-2. **Add Income/Expense**  
-   - Use the respective pages to input details like amount, category (for expenses), and date.  
-   - Automatically updates the summary.
+## Build
 
-3. **Analytics**  
-   - Pie Chart: Shows the percentage of expenses in each category.  
-   - Line Graph: Plots income and expense trends over time.
+You need the Android SDK (API 34) and JDK 17. Android Studio includes a suitable JDK. Newer
+JDKs such as 25 do not work with this Gradle version.
 
----
+```bash
+cd ExpenseTracker
+./gradlew testDebugUnitTest assembleDebug
+```
 
-## 🎨 Screenshots
+The APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
 
-### Home Page
-![Home Page - 1](https://github.com/shritej-koneru/Expense-Tracker-App/blob/main/Images/Home%20page%20-%201.jpg)
-![Home Page - 2](https://github.com/shritej-koneru/Expense-Tracker-App/blob/main/Images/Home%20page%20-%202.jpg)
+## Releasing
 
-### Add Income/Expense
-![Add Income Page](https://github.com/shritej-koneru/Expense-Tracker-App/blob/main/Images/Add%20Income.jpg)
-![Add Expense Page](https://github.com/shritej-koneru/Expense-Tracker-App/blob/main/Images/Add%20Expense.jpg)
+```powershell
+cd ExpenseTracker
+.\gradlew.bat assembleRelease
+.\sign-release.ps1
+```
 
-### Analytics
-![Analytics Page - 1](https://github.com/shritej-koneru/Expense-Tracker-App/blob/main/Images/Analytics%20-%201.jpg)
-![Analytics Page - 2](https://github.com/shritej-koneru/Expense-Tracker-App/blob/main/Images/Analytics%20-%202.jpg)
-![Analytics Page - 3](https://github.com/shritej-koneru/Expense-Tracker-App/blob/main/Images/Analytics%20-%203.jpg)
+The script writes the signed APK to `ExpenseTracker/dist`. On its first run it creates a key in
+your user folder under `keys`, and asks you for a password. **Back up that file and the password.**
+Every later update must be signed with the same key. Never commit either one.
 
----
+## Upgrading from version 1
 
-## 📋 Requirements
+The new version converts existing records automatically the first time it opens. Android only installs
+an update over an app that was signed with the same key.
 
-### Hardware:
-- Processor: 1.2 GHz Quad-core processor or higher.
-- RAM: Minimum of 1 GB (recommended 2 GB for smooth functioning).
-- Internal Storage: At least 100 MB free (17 MB for the app and 83 MB for local data growth over time).
-- 
-### Screen Size:
+**If installation fails, do not uninstall the old app.** Uninstalling deletes its records.
+Version 1 has no export. If the installed copy is a debug build, this command lists its database
+with the phone connected by USB and USB debugging on:
 
-- Minimum of 4.5-inch screen (responsive layouts will adjust for larger screens).
-- 
-### Battery:
+```bash
+adb shell run-as fm.mrc.expensetracker ls databases
+```
 
-- The app is light and requires minimal resources, so no special battery requirement is needed.
-- Basic GPU support to render the app UI efficiently. No high-end graphics processing is necessary.
+If it lists `transaction_database`, the files can be copied off the phone before you change
+anything. If it reports that the package is not debuggable, you need the original signing key.
 
-### Optional Recommendations for Enhanced Performance:
+Dates chosen with the date picker in version 1 were saved at midnight UTC (05:30 in India). The
+upgrade keeps them as they are. You can correct one by editing it.
 
-- OS Updates: Keeping the device updated to the latest Android version ensures better security and performance.
-- Backup Capability: A manual or automated local backup system for SQLite data in case of reinstallation or crashes.
+## Code layout
 
-### Database:
+All paths are under `ExpenseTracker/app/src/main/java/fm/mrc/expensetracker`.
 
-- SQLite database integrated within the app for offline storage.
-- At least 25 MB of free space to accommodate the app (17 MB size) and its local data (database files).
+| Folder | Contents |
+| --- | --- |
+| `data` | Room database, tables and migrations |
+| `domain` | Amounts, reports, planning, backup and CSV, covered by unit tests |
+| `viewmodel` | Connects the database to the screens |
+| `ui` | Jetpack Compose screens |
+| `ai` | AI providers, model selection, chat checks and key storage |
 
-### Software:
-### Operating System:
+When you change a table, raise the database version, write a migration and commit the new file
+in `app/schemas`.
 
-- Android version 6.0 (Marshmallow) or above.
-- Application Development Framework:
+## Acknowledgments
 
-- Frontend: Java or Kotlin (if developed natively)
-- Backend: SQLite for local database storage.
-- UI Design: XML layouts (Android SDK).
-- Minimum API Level: 23 (Android 6.0).
-- Target API Level: Current Android version for better compatibility.
-
----
-
-## 🤝 Acknowledgments
-
-This project was developed by students from **VRSEC, CSE - 3, (Design Thinking Group - 1)**, showcasing teamwork and practical application of design and development skills.
-
----
+Version 1 was developed by students from **VRSEC, CSE - 3 (Design Thinking Group 1)**.

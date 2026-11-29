@@ -1,0 +1,18 @@
+.gradle/
+build/
+local.properties
+.idea/
+*.iml
+captures/
+.kotlin/
+*.apk
+*.aab
+dist/
+
+# Signing keys must never be committed
+*.jks
+*.keystore
+keystore.properties
+
+# Local-only Claude settings
+.claude/settings.local.json
