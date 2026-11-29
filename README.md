@@ -23,7 +23,10 @@ the optional AI features and only after you add your own API key.
 - **Pending client payments:** track what clients owe. **Mark received** adds it as Freelance income.
 - **Backup and restore:** save everything to a file and load it back.
 - **CSV export:** save every transaction to a file you can open in a spreadsheet.
-- Light and dark themes.
+- Light and dark themes with an emerald colour scheme.
+- **First-time tour:** a short walkthrough over the real screens. Replay it from **Settings**.
+- **Swipe actions:** swipe a transaction right to copy it or left to delete it, with Undo. You
+  can turn this off in **Settings**.
 
 All amounts are in Indian rupees (₹).
 
@@ -88,6 +91,18 @@ cd ExpenseTracker
 ```
 
 The APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
+
+## Releasing
+
+```powershell
+cd ExpenseTracker
+.\gradlew.bat assembleRelease
+.\sign-release.ps1
+```
+
+The script writes the signed APK to `ExpenseTracker/dist`. On its first run it creates a key in
+your user folder under `keys`, and asks you for a password. **Back up that file and the password.**
+Every later update must be signed with the same key. Never commit either one.
 
 ## Upgrading from version 1
 
