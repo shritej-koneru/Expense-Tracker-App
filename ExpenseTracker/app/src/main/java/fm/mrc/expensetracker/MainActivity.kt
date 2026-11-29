@@ -94,6 +94,7 @@ import fm.mrc.expensetracker.ui.RestoreDialog
 import fm.mrc.expensetracker.ui.SettingsScreen
 import fm.mrc.expensetracker.ui.Suggestion
 import fm.mrc.expensetracker.ui.ToolsScreen
+import fm.mrc.expensetracker.ui.TransactionDetail
 import fm.mrc.expensetracker.ui.TransactionEditor
 import fm.mrc.expensetracker.ui.TutorialCompletedOverlay
 import fm.mrc.expensetracker.ui.TutorialTargets
@@ -187,8 +188,11 @@ private fun ExpenseTrackerScreen(
     var tab by rememberSaveable { mutableStateOf(Tab.HOME) }
     var monthText by rememberSaveable { mutableStateOf(YearMonth.now().toString()) }
     var query by rememberSaveable { mutableStateOf("") }
+    var insightsAllTime by rememberSaveable { mutableStateOf(false) }
     var filter by rememberSaveable { mutableStateOf(TypeFilter.ALL) }
     var editingId by rememberSaveable { mutableStateOf(NOT_EDITING) }
+    // The transaction whose details are open. The editor, when open, sits on top of it.
+    var viewingId by rememberSaveable { mutableStateOf(NOT_EDITING) }
     // The transaction a new one is being copied from, or 0.
     var copyFromId by rememberSaveable { mutableStateOf(0L) }
     // Held here so the list keeps its place while the editor is open.
@@ -360,11 +364,14 @@ private fun ExpenseTrackerScreen(
                                 ?.let { Suggestion(it, "Suggested by AI. Tap another to change it") }
                     },
                     onCopy = {
+                        viewingId = NOT_EDITING
                         copyFromId = it.id
                         editingId = NEW_TRANSACTION
                     },
                     onSave = viewModel::save,
                     onDelete = { deleted ->
+                        // Otherwise an Undo would bring the details screen back by itself.
+                        viewingId = NOT_EDITING
                         viewModel.delete(deleted)
                         editingId = NOT_EDITING
                         scope.launch {
@@ -381,6 +388,17 @@ private fun ExpenseTrackerScreen(
             }
             return
         }
+    }
+
+    val viewing = all.firstOrNull { it.id == viewingId }
+    if (viewing != null) {
+        TransactionDetail(
+            transaction = viewing,
+            // Closing the editor returns here, showing the saved changes.
+            onEdit = { editingId = viewing.id },
+            onClose = { viewingId = NOT_EDITING }
+        )
+        return
     }
 
     val isHomeScrolled by remember {
@@ -509,7 +527,7 @@ private fun ExpenseTrackerScreen(
                             onQueryChange = { query = it },
                             filter = filter,
                             onFilterChange = { filter = it },
-                            onOpen = { editingId = it.id },
+                            onOpen = { viewingId = it.id },
                             swipeActionsEnabled = swipeActionsEnabled,
                             onCopyTransaction = { tx ->
                                 copyFromId = tx.id
@@ -527,7 +545,7 @@ private fun ExpenseTrackerScreen(
                                 }
                             },
                             listState = listState,
-                            modifier = content
+                            modifier = content.consumeWindowInsets(padding).imePadding()
                         )
                         Tab.CHAT -> ChatScreen(
                             ready = ai.ready,
@@ -559,6 +577,8 @@ private fun ExpenseTrackerScreen(
                                     onOpenSettings = { showSettings = true }
                                 )
                             },
+                            allTime = insightsAllTime,
+                            onAllTimeChange = { insightsAllTime = it },
                             month = month,
                             onMonthChange = onMonthChange,
                             modifier = content

@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
+@file:OptIn(ExperimentalMaterial3Api::class)
 
 package fm.mrc.expensetracker.ui
 
@@ -6,7 +6,6 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,6 +32,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -46,13 +46,19 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -61,12 +67,14 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import fm.mrc.expensetracker.data.Transaction
+import fm.mrc.expensetracker.domain.Totals
 import fm.mrc.expensetracker.domain.byCategory
 import fm.mrc.expensetracker.domain.formatMoney
 import fm.mrc.expensetracker.domain.inMonth
 import fm.mrc.expensetracker.domain.localDateTime
 import fm.mrc.expensetracker.domain.matching
 import fm.mrc.expensetracker.domain.totals
+import kotlinx.coroutines.launch
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
@@ -104,9 +112,16 @@ fun HomeScreen(
     }
     val overBudget = inMonth.byCategory(isIncome = false)
         .filter { (category, spent) -> budgets[category]?.let { spent > it } == true }
+    // Do not add animateItemPlacement to this list: with this Compose version it left new
+    // entries hidden behind older ones until the app restarted.
     val byDay = shown.groupBy { it.localDateTime().toLocalDate() }
     val dayFormat = DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL)
     val tapHaptic = rememberTapHaptic()
+    val scope = rememberCoroutineScope()
+    // Where the "History" heading sits: totals, month and summary, plus the optional cards.
+    val historyIndex = 3 + (if (reminder != null) 1 else 0) + (if (overBudget.isNotEmpty()) 1 else 0)
+    // The entry a swipe asked to delete. Saved, so rotating keeps the question open.
+    var confirmDeleteId by rememberSaveable { mutableStateOf<Long?>(null) }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -115,39 +130,13 @@ fun HomeScreen(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        item(key = "search") {
-            OutlinedTextField(
-                value = query,
-                onValueChange = onQueryChange,
-                placeholder = { Text("Search notes or categories") },
-                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                trailingIcon = {
-                    if (query.isNotEmpty()) {
-                        IconButton(onClick = {
-                            tapHaptic()
-                            onQueryChange("")
-                        }) {
-                            Icon(Icons.Default.Close, contentDescription = "Clear search")
-                        }
-                    }
-                },
-                singleLine = true,
-                shape = RoundedCornerShape(16.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                    unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                ),
-                modifier = Modifier.fillMaxWidth()
-            )
-        }
+        item(key = "totals") { TotalsCard(all.totals()) }
         if (reminder != null) {
             item(key = "reminder") {
                 PressableCard(
                     onClick = onOpenTools,
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .animateItemPlacement(),
+                        .fillMaxWidth(),
                     colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f)
                     )
@@ -183,52 +172,98 @@ fun HomeScreen(
                 }
             }
         }
-        if (!searching) {
-            item(key = "month") { MonthSelector(month, onMonthChange) }
-            item(key = "summary") { SummaryCard(inMonth, all.totals().net) }
-            if (overBudget.isNotEmpty()) {
-                item(key = "over") {
-                    Card(
-                        Modifier
-                            .fillMaxWidth()
-                            .animateItemPlacement(),
-                        shape = RoundedCornerShape(18.dp),
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.errorContainer
-                        )
+        item(key = "month") { MonthSelector(month, onMonthChange) }
+        item(key = "summary") { SummaryCard(inMonth) }
+        if (overBudget.isNotEmpty()) {
+            item(key = "over") {
+                Card(
+                    Modifier
+                        .fillMaxWidth(),
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.errorContainer
+                    )
+                ) {
+                    Row(
+                        Modifier.padding(16.dp),
+                        verticalAlignment = Alignment.Top,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Row(
-                            Modifier.padding(16.dp),
-                            verticalAlignment = Alignment.Top,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Icon(
-                                Icons.Default.Warning,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onErrorContainer,
-                                modifier = Modifier
-                                    .padding(top = 2.dp)
-                                    .alertPulse()
+                        Icon(
+                            Icons.Default.Warning,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier
+                                .padding(top = 2.dp)
+                                .alertPulse()
+                        )
+                        Column {
+                            Text(
+                                "Over budget",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onErrorContainer
                             )
-                            Column {
+                            Spacer(Modifier.height(4.dp))
+                            overBudget.forEach { (category, spent) ->
                                 Text(
-                                    "Over budget",
-                                    style = MaterialTheme.typography.titleMedium,
+                                    "$category: ${formatMoney(spent - budgets.getValue(category))} over",
+                                    style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onErrorContainer
                                 )
-                                Spacer(Modifier.height(4.dp))
-                                overBudget.forEach { (category, spent) ->
-                                    Text(
-                                        "$category: ${formatMoney(spent - budgets.getValue(category))} over",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onErrorContainer
-                                    )
-                                }
                             }
                         }
                     }
                 }
             }
+        }
+        item(key = "history") {
+            Column(Modifier.padding(top = 8.dp, start = 4.dp)) {
+                Text(
+                    "History",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold
+                )
+                if (searching) {
+                    Text(
+                        "Searching all months",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+        item(key = "search") {
+            OutlinedTextField(
+                value = query,
+                onValueChange = onQueryChange,
+                placeholder = { Text("Search notes or categories") },
+                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                trailingIcon = {
+                    if (query.isNotEmpty()) {
+                        IconButton(onClick = {
+                            tapHaptic()
+                            onQueryChange("")
+                        }) {
+                            Icon(Icons.Default.Close, contentDescription = "Clear search")
+                        }
+                    }
+                },
+                singleLine = true,
+                shape = RoundedCornerShape(16.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                ),
+                // Brings the history to the top, so results show above the keyboard.
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .onFocusChanged {
+                        if (it.isFocused) {
+                            scope.launch { listState.animateScrollToItem(historyIndex) }
+                        }
+                    }
+            )
         }
         item(key = "filters") {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -250,8 +285,7 @@ fun HomeScreen(
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 8.dp)
-                        .animateItemPlacement(),
+                        .padding(vertical = 8.dp),
                     shape = RoundedCornerShape(20.dp),
                     colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.surfaceContainerLow
@@ -296,7 +330,6 @@ fun HomeScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier
                         .padding(top = 6.dp, start = 4.dp)
-                        .animateItemPlacement()
                 )
             }
             items(rows, key = { it.id }) { tx ->
@@ -305,25 +338,116 @@ fun HomeScreen(
                     swipeEnabled = swipeActionsEnabled,
                     onClick = { onOpen(tx) },
                     onCopy = { onCopyTransaction(tx) },
-                    onDelete = { onDeleteTransaction(tx) },
-                    modifier = Modifier.animateItemPlacement()
+                    onDelete = { confirmDeleteId = tx.id }
                 )
+            }
+        }
+    }
+
+    all.firstOrNull { it.id == confirmDeleteId }?.let { target ->
+        DeleteDialog(
+            transaction = target,
+            onConfirm = {
+                confirmDeleteId = null
+                onDeleteTransaction(target)
+            },
+            onDismiss = { confirmDeleteId = null }
+        )
+    }
+}
+
+@Composable
+private fun DeleteDialog(transaction: Transaction, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    val name = transaction.description.ifBlank { transaction.category }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Delete transaction?") },
+        text = {
+            Text(
+                "$name\n" +
+                    (if (transaction.isIncome) "Income of " else "Expense of ") +
+                    formatMoney(transaction.amountMinor)
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = onConfirm) {
+                Text("Delete", color = MaterialTheme.colorScheme.error)
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+}
+
+/** All-time figures: the balance first and largest, then everything earned and spent. */
+@Composable
+private fun TotalsCard(totals: Totals) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .tutorialTarget(TutorialTargets.HOME_SUMMARY),
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.primaryContainer
+        )
+    ) {
+        Column(
+            Modifier.fillMaxWidth().padding(20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                "Total balance",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onPrimaryContainer
+            )
+            AnimatedMoneyText(
+                amountMinor = totals.net,
+                style = MaterialTheme.typography.displaySmall,
+                fontWeight = FontWeight.Bold,
+                color = if (totals.net >= 0) {
+                    MaterialTheme.colorScheme.onPrimaryContainer
+                } else {
+                    expenseColor()
+                }
+            )
+            Spacer(Modifier.height(16.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                TotalTile("Total income", totals.income, incomeColor(), Modifier.weight(1f))
+                TotalTile("Total spent", totals.expense, expenseColor(), Modifier.weight(1f))
             }
         }
     }
 }
 
 @Composable
-private fun SummaryCard(
-    inMonth: List<Transaction>,
-    balance: Long
-) {
+private fun TotalTile(label: String, amountMinor: Long, color: Color, modifier: Modifier) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surface
+    ) {
+        Column(Modifier.padding(12.dp)) {
+            Text(
+                label,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            AnimatedMoneyText(
+                amountMinor = amountMinor,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = color
+            )
+        }
+    }
+}
+
+@Composable
+private fun SummaryCard(inMonth: List<Transaction>) {
     val totals = inMonth.totals()
     val isPositive = totals.net >= 0
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .tutorialTarget(TutorialTargets.HOME_SUMMARY)
             .animateContentSize(),
         shape = RoundedCornerShape(22.dp),
         colors = CardDefaults.cardColors(
@@ -416,25 +540,6 @@ private fun SummaryCard(
                     }
                 }
             }
-            Spacer(Modifier.height(8.dp))
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 3.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    "Balance, all time",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                AnimatedMoneyText(
-                    amountMinor = balance,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
         }
     }
 }
@@ -468,7 +573,7 @@ private fun SwipeableTransactionRow(
                 SwipeToDismissBoxValue.EndToStart -> {
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     deleteCurrent()
-                    true
+                    false
                 }
                 SwipeToDismissBoxValue.Settled -> false
             }
