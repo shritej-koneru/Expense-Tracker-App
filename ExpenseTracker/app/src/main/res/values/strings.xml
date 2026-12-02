@@ -8,4 +8,5 @@
     <string name="widget_overview">Financial overview</string>
     <string name="widget_compact">Compact information</string>
     <string name="widget_actions">Quick actions</string>
+    <string name="widget_analytics">Spending graph</string>
 </resources>

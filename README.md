@@ -230,9 +230,13 @@ API keys are encrypted with the Android Keystore and left out of all backups.
 ## Widgets, shortcuts and quick entry
 
 <table><tr>
-<td align="center" valign="top"><img src="docs/screenshots/widget-overview.png" width="200" alt="Compact and Overview widgets"><br><sub>Compact and Overview widgets</sub></td>
-<td align="center" valign="top"><img src="docs/screenshots/widget-actions.png" width="200" alt="Quick actions widget"><br><sub>Quick actions widget</sub></td>
-<td align="center" valign="top"><img src="docs/screenshots/widget-locked.png" width="200" alt="Masked until unlocked"><br><sub>Masked until unlocked</sub></td>
+<td align="center" valign="top"><img src="docs/screenshots/widget-overview.png" width="200" alt="Overview"><br><sub>Overview</sub></td>
+<td align="center" valign="top"><img src="docs/screenshots/widget-graph.png" width="200" alt="Spending graph"><br><sub>Spending graph</sub></td>
+<td align="center" valign="top"><img src="docs/screenshots/widget-compact.png" width="200" alt="Compact"><br><sub>Compact</sub></td>
+<td align="center" valign="top"><img src="docs/screenshots/widget-actions.png" width="200" alt="Quick actions"><br><sub>Quick actions</sub></td>
+</tr></table>
+
+<table><tr>
 <td align="center" valign="top"><img src="docs/screenshots/set-widgets.png" width="200" alt="Widget settings"><br><sub>Widget settings</sub></td>
 </tr></table>
 

@@ -34,6 +34,15 @@ class WidgetStatsTest {
         assertEquals((424_000L - 50_000) / 30, stats.safeToday)
         assertEquals("Trip", stats.goalName)
         assertEquals(50, stats.goalPercent)
+        assertEquals(50_000L, stats.goalLeft)
+        assertEquals("Main", stats.spaceName)
+        assertEquals(276_000L, stats.spentToday)
+        // November's spending was on the 20th, after the 2nd, so it is not compared yet.
+        assertEquals(0L, stats.lastMonthSameDays)
+        assertEquals("Other" to 276_000L, stats.topCategory)
+        assertEquals(6, stats.months.size)
+        assertEquals(100_000L, stats.months[4].spent)
+        assertEquals(800_000L, stats.months[5].income)
     }
 
     @Test
