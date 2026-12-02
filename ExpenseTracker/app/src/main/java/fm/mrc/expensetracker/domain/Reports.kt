@@ -1,5 +1,6 @@
 package fm.mrc.expensetracker.domain
 
+import fm.mrc.expensetracker.data.Space
 import fm.mrc.expensetracker.data.Transaction
 import java.math.BigDecimal
 import java.time.Instant
@@ -90,10 +91,15 @@ private fun csvText(value: String): String {
     return "\"" + safe.replace("\"", "\"\"") + "\""
 }
 
-fun toCsv(rows: List<Transaction>, zone: ZoneId = ZoneId.systemDefault()): String = buildString {
-    append("Date,Type,Category,Description,Amount\r\n")
+fun toCsv(
+    rows: List<Transaction>,
+    zone: ZoneId = ZoneId.systemDefault(),
+    spaces: List<Space> = emptyList()
+): String = buildString {
+    append("Date,Space,Type,Category,Description,Amount\r\n")
     rows.forEach {
         append(CSV_DATE.format(it.localDateTime(zone))).append(',')
+        append(csvText(spaces.firstOrNull { s -> s.id == it.spaceId }?.name ?: "")).append(',')
         append(if (it.isIncome) "Income" else "Expense").append(',')
         append(csvText(it.category)).append(',')
         append(csvText(it.description)).append(',')

@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
 
+    <!-- Avoids a white flash while the app opens in dark mode. -->
     <style name="Theme.ExpenseTracker" parent="android:Theme.Material.NoActionBar" />
 </resources>

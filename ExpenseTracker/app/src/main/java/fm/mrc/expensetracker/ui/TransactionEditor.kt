@@ -4,6 +4,7 @@ package fm.mrc.expensetracker.ui
 
 import android.text.format.DateFormat
 import androidx.activity.compose.BackHandler
+import fm.mrc.expensetracker.data.Space
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -100,11 +101,21 @@ fun TransactionEditor(
     onCopy: (Transaction) -> Unit,
     onSave: (Transaction) -> Unit,
     onDelete: (Transaction) -> Unit,
-    onClose: () -> Unit
+    onClose: () -> Unit,
+    spaces: List<Space> = emptyList(),
+    defaultSpace: Long = 1L,
+    /** True in All Spaces, where the record needs a Space picked. */
+    chooseSpace: Boolean = false,
+    /** For a new entry opened from a shortcut: start on Income. */
+    startIncome: Boolean = false,
+    /** Every project, so a payment or cost can be labelled with one. Empty hides the choice. */
+    projects: List<fm.mrc.expensetracker.data.Project> = emptyList()
 ) {
     val start = original ?: template
+    var spaceId by rememberSaveable { mutableStateOf(original?.spaceId ?: defaultSpace) }
+    var projectId by rememberSaveable { mutableStateOf((original ?: template)?.projectId ?: 0L) }
     // Saveable state survives rotation and the app being closed in the background.
-    var isIncome by rememberSaveable { mutableStateOf(start?.isIncome ?: false) }
+    var isIncome by rememberSaveable { mutableStateOf(start?.isIncome ?: startIncome) }
     // The cursor is kept with the text, so an operator button can move it past the symbol.
     var amountField by rememberSaveable(stateSaver = TextFieldValue.Saver) {
         val initial = start?.let { amountToInput(it.amountMinor) } ?: ""
@@ -213,7 +224,9 @@ fun TransactionEditor(
                                 amountMinor = amount,
                                 isIncome = isIncome,
                                 category = category,
-                                date = epochSecond
+                                date = epochSecond,
+                                spaceId = spaceId,
+                                projectId = projectId
                             )
                         )
                     }
@@ -262,6 +275,9 @@ fun TransactionEditor(
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            if (chooseSpace && original == null && spaces.size > 1) {
+                SpaceChips(spaces, spaceId) { spaceId = it }
+            }
             TypeToggle(isIncome) {
                 isIncome = it
                 category = ""
@@ -329,6 +345,8 @@ fun TransactionEditor(
                 pickedByHand = true
                 suggestion = null
             }
+            val choices = projects.filter { it.spaceId == spaceId && (!it.archived || it.id == projectId) }
+            if (choices.isNotEmpty()) ProjectChips(choices, projectId) { projectId = it }
             AnimatedVisibility(
                 visible = suggestion != null,
                 enter = fadeIn() + slideInVertically { -it / 2 },

@@ -39,6 +39,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -63,6 +64,18 @@ import fm.mrc.expensetracker.viewmodel.ChatMessage
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
+/** Memory, private chat and ask-before-cloud controls for the chat. */
+class ChatExtras(
+    val privateChat: Boolean,
+    val onPrivate: (Boolean) -> Unit,
+    val onAcceptMemory: (Long) -> Unit,
+    val onDismissMemory: (Long) -> Unit,
+    val onSendCloud: (Long) -> Unit,
+    val onKeepLocal: (Long) -> Unit,
+    val onOpenMemory: () -> Unit,
+    val onOpenHistory: () -> Unit
+)
+
 @Composable
 fun ChatScreen(
     ready: Boolean,
@@ -71,7 +84,15 @@ fun ChatScreen(
     sending: Boolean,
     onSend: (String) -> Unit,
     onUndo: (Long) -> Unit,
+    onConfirm: (Long, Int) -> Unit,
+    onDismiss: (Long, Int) -> Unit,
+    spaces: List<fm.mrc.expensetracker.data.Space>,
+    onToggleDraft: (Long, Int) -> Unit,
+    onEditDraft: (Long, fm.mrc.expensetracker.ai.Draft) -> Unit,
+    onConfirmDrafts: (Long) -> Unit,
+    onDiscardDrafts: (Long) -> Unit,
     onClear: () -> Unit,
+    extras: ChatExtras,
     onOpenEntry: (Transaction) -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier
@@ -162,11 +183,28 @@ fun ChatScreen(
                     Column(Modifier.padding(14.dp)) {
                         Text(
                             "Say what happened, for example: \"Paid 250 for lunch and 1,200 for the " +
-                                "electricity bill yesterday\". Entries are saved straight away and can " +
-                                "be undone. What you type is sent to ${providerName ?: "your provider"}.",
+                                "electricity bill yesterday\". Entries are shown for you to review and edit before they are saved, and a saved batch can " +
+                                "be undone. Ask about your balance, budgets, goals or a purchase and the app works it out " +
+                                "on your phone; changes it suggests need your Confirm. What you type is sent to ${providerName ?: "your provider"}.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                                Text("Private chat", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    if (extras.privateChat) "Memory is not used or saved, and this chat is not kept. Switching starts a fresh chat."
+                                    else "Relevant saved memories are sent with your question. Switching starts a fresh chat.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(checked = extras.privateChat, onCheckedChange = { tapHaptic(); extras.onPrivate(it) }, enabled = !sending)
+                        }
+                        Row {
+                            TextButton(onClick = { tapHaptic(); extras.onOpenHistory() }) { Text("History") }
+                            TextButton(onClick = { tapHaptic(); extras.onOpenMemory() }) { Text("Memory") }
+                        }
                         if (messages.isNotEmpty()) {
                             TextButton(
                                 onClick = {
@@ -174,7 +212,7 @@ fun ChatScreen(
                                     onClear()
                                 },
                                 enabled = !sending
-                            ) { Text("Clear chat") }
+                            ) { Text("New chat") }
                         }
                     }
                 }
@@ -183,7 +221,15 @@ fun ChatScreen(
                 Bubble(
                     message = it,
                     onUndo = onUndo,
-                    onOpen = onOpenEntry
+                    onConfirm = onConfirm,
+                    onDismiss = onDismiss,
+                    spaces = spaces,
+                    onToggleDraft = onToggleDraft,
+                    onEditDraft = onEditDraft,
+                    onConfirmDrafts = onConfirmDrafts,
+                    onDiscardDrafts = onDiscardDrafts,
+                    onOpen = onOpenEntry,
+                    extras = extras
                 )
             }
         }
@@ -264,7 +310,15 @@ private fun ThinkingIndicator() {
 private fun Bubble(
     message: ChatMessage,
     onUndo: (Long) -> Unit,
+    onConfirm: (Long, Int) -> Unit,
+    onDismiss: (Long, Int) -> Unit,
+    spaces: List<fm.mrc.expensetracker.data.Space>,
+    onToggleDraft: (Long, Int) -> Unit,
+    onEditDraft: (Long, fm.mrc.expensetracker.ai.Draft) -> Unit,
+    onConfirmDrafts: (Long) -> Unit,
+    onDiscardDrafts: (Long) -> Unit,
     onOpen: (Transaction) -> Unit,
+    extras: ChatExtras,
     modifier: Modifier = Modifier
 ) {
     val color = when {
@@ -288,6 +342,60 @@ private fun Bubble(
         ) {
             Column(Modifier.padding(14.dp)) {
                 Text(message.text, style = MaterialTheme.typography.bodyMedium)
+                DraftPreview(
+                    message, spaces,
+                    onToggle = { onToggleDraft(message.id, it) },
+                    onEdit = { onEditDraft(message.id, it) },
+                    onConfirm = { onConfirmDrafts(message.id) },
+                    onDiscard = { onDiscardDrafts(message.id) }
+                )
+                message.actions.forEachIndexed { index, action ->
+                    val state = message.resolved[index]
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+                    ) {
+                        Column(Modifier.padding(12.dp)) {
+                            Text(action.summary, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                            when {
+                                state == null -> Row {
+                                    TextButton(onClick = { onConfirm(message.id, index) }) { Text("Confirm") }
+                                    TextButton(onClick = { onDismiss(message.id, index) }) { Text("Dismiss") }
+                                }
+                                else -> Text(
+                                    state.replaceFirstChar { it.uppercase() },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+                message.memory?.let { suggestion ->
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+                    ) {
+                        Column(Modifier.padding(12.dp)) {
+                            Text("Remember this?", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(suggestion.text, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                suggestion.type.label + (suggestion.spaceName?.let { " · $it" } ?: ""),
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            if (message.memoryDone == null) Row {
+                                TextButton(onClick = { extras.onAcceptMemory(message.id) }) { Text("Save") }
+                                TextButton(onClick = { extras.onDismissMemory(message.id) }) { Text("Dismiss") }
+                            } else Text(message.memoryDone, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+                message.cloudAsk?.let {
+                    if (message.cloudDone == null) Row {
+                        TextButton(onClick = { extras.onSendCloud(message.id) }) { Text("Send to AI") }
+                        TextButton(onClick = { extras.onKeepLocal(message.id) }) { Text("Do not send") }
+                    } else Text(message.cloudDone, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
                 // This list comes from the app, so it shows what was really saved.
                 if (message.saved.isNotEmpty()) {
                     Text(

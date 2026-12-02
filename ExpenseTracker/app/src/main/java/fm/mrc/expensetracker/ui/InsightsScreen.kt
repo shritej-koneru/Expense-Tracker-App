@@ -26,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import fm.mrc.expensetracker.domain.StyledComponent
 import fm.mrc.expensetracker.data.Recurring
 import fm.mrc.expensetracker.data.Transaction
 import fm.mrc.expensetracker.domain.Totals
@@ -56,6 +57,8 @@ fun InsightsScreen(
     onAllTimeChange: (Boolean) -> Unit,
     month: YearMonth,
     onMonthChange: (YearMonth) -> Unit,
+    onOpenReports: () -> Unit,
+    insightsCard: @Composable () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val today = LocalDate.now()
@@ -76,8 +79,15 @@ fun InsightsScreen(
             .verticalScroll(rememberScrollState())
             .animateContentSize()
             .padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy((LocalCustomization.current.layout.density.gap + 2).dp)
     ) {
+        insightsCard()
+        SectionCard("Money Wrapped and reports") {
+            Text("Monthly and yearly summaries, a spending heatmap, and sharing as image, PDF or CSV.")
+            androidx.compose.material3.Button(onClick = onOpenReports, modifier = Modifier.fillMaxWidth()) {
+                Text("Open reports")
+            }
+        }
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
             listOf(false to "By month", true to "All time").forEachIndexed { index, (value, label) ->
                 SegmentedButton(
@@ -104,22 +114,25 @@ fun InsightsScreen(
 
         OverviewCard(totals)
 
-        SectionCard("Spending by category") {
+        SectionCard("Spending by category", component = StyledComponent.CHARTS) {
             val data = rows.byCategory(isIncome = false)
             if (data.none { it.second > 0 }) Text("No spending in this period.")
             else CategoryDonut(data, isIncome = false)
         }
         if (!allTime && totals.expense > 0) {
-            SectionCard("Daily spending") { DailyBars(month, dailySpend(all, month)) }
+            SectionCard("Daily spending", component = StyledComponent.CHARTS) { DailyBars(month, dailySpend(all, month)) }
         }
-        SectionCard("Income by category") {
+        SectionCard("Income by category", component = StyledComponent.CHARTS) {
             val data = rows.byCategory(isIncome = true)
             if (data.none { it.second > 0 }) Text("No income in this period.")
             else CategoryDonut(data, isIncome = true)
         }
-        SectionCard(if (allTime) "Month by month" else "Last 6 months") { MonthlyBars(trend) }
+        SectionCard(
+            if (allTime) "Month by month" else "Last 6 months",
+            component = StyledComponent.CHARTS
+        ) { MonthlyBars(trend) }
         if (balanceMonths.size >= 2) {
-            SectionCard("Balance over time") { BalanceLine(balanceMonths, balances) }
+            SectionCard("Balance over time", component = StyledComponent.CHARTS) { BalanceLine(balanceMonths, balances) }
         }
 
         if (totals.expense > 0) {

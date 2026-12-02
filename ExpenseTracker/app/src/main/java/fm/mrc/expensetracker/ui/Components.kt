@@ -90,6 +90,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import fm.mrc.expensetracker.R
+import fm.mrc.expensetracker.domain.StyledComponent
 import fm.mrc.expensetracker.domain.formatMoney
 import fm.mrc.expensetracker.domain.rollingAmount
 import kotlinx.coroutines.delay
@@ -99,11 +100,15 @@ import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 
 private val isDark: Boolean
-    @Composable get() = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    @Composable get() = MaterialTheme.colorScheme.onSurface.luminance() > 0.5f
 
 /** Green and red that stay readable on both light and dark surfaces. */
 @Composable
 fun incomeColor(): Color = if (isDark) Color(0xFF81C784) else Color(0xFF1B5E20)
+
+/** Blue for money moved between Spaces. */
+@Composable
+fun transferColor(): Color = fm.mrc.expensetracker.ui.theme.transferColor(isDark)
 
 @Composable
 fun expenseColor(): Color = if (isDark) Color(0xFFEF9A9A) else Color(0xFFB71C1C)
@@ -161,25 +166,31 @@ fun PressableCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     colors: CardColors = CardDefaults.cardColors(
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+        containerColor = MaterialTheme.colorScheme.surfaceContainer
     ),
-    border: BorderStroke? = BorderStroke(
-        1.dp,
-        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
-    ),
+    border: BorderStroke? = null,
+    /** Set to give this card the user's style for that part of the app. */
+    component: StyledComponent? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val tapHaptic = rememberTapHaptic()
+    val shape = cardShape(24.dp)
     Card(
         onClick = {
             tapHaptic()
             onClick()
         },
-        modifier = modifier.pressScale(interactionSource),
-        shape = RoundedCornerShape(18.dp),
-        colors = colors,
-        border = border,
+        modifier = modifier.pressScale(interactionSource).then(
+            if (component == null) Modifier
+            else Modifier.componentBackground(component, shape, defaultBorder = border)
+        ),
+        shape = shape,
+        colors = if (component == null) colors else CardDefaults.cardColors(
+            containerColor = Color.Transparent,
+            contentColor = MaterialTheme.colorScheme.onSurface
+        ),
+        border = if (component == null) border else null,
         interactionSource = interactionSource,
         content = content
     )
@@ -208,7 +219,7 @@ fun StatusPill(
 }
 
 @Composable
-fun MonthSelector(month: YearMonth, onChange: (YearMonth) -> Unit) {
+fun MonthSelector(month: YearMonth, onChange: (YearMonth) -> Unit, plain: Boolean = false) {
     val tapHaptic = rememberTapHaptic()
     var picking by rememberSaveable { mutableStateOf(false) }
     if (picking) {
@@ -223,9 +234,9 @@ fun MonthSelector(month: YearMonth, onChange: (YearMonth) -> Unit) {
     }
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+        shape = cardShape(16.dp),
+        color = if (plain) Color.Transparent else MaterialTheme.colorScheme.surfaceContainer,
+        border = null
     ) {
         Row(
             modifier = Modifier
@@ -280,17 +291,25 @@ fun MonthSelector(month: YearMonth, onChange: (YearMonth) -> Unit) {
 fun SectionCard(
     title: String,
     modifier: Modifier = Modifier,
+    component: StyledComponent? = null,
     content: @Composable () -> Unit
 ) {
+    val shape = cardShape(26.dp)
+    val line: BorderStroke? = null
     Card(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+        modifier = modifier.fillMaxWidth().then(
+            if (component == null) Modifier
+            else Modifier.componentBackground(component, shape, defaultBorder = line)
         ),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+        shape = shape,
+        colors = CardDefaults.cardColors(
+            containerColor = if (component == null) MaterialTheme.colorScheme.surfaceContainer
+            else Color.Transparent,
+            contentColor = MaterialTheme.colorScheme.onSurface
+        ),
+        border = if (component == null) line else null
     ) {
-        Column(Modifier.padding(18.dp)) {
+        Column(Modifier.padding(LocalCustomization.current.layout.density.pad.dp)) {
             Text(
                 title,
                 style = MaterialTheme.typography.titleMedium,

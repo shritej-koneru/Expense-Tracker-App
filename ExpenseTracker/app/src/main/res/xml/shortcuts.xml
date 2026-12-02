@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="add_expense"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_expense">
+        <intent
+            android:action="fm.mrc.expensetracker.ADD_EXPENSE"
+            android:targetClass="fm.mrc.expensetracker.QuickEntryActivity"
+            android:targetPackage="fm.mrc.expensetracker" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="add_income"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_income">
+        <intent
+            android:action="fm.mrc.expensetracker.ADD_INCOME"
+            android:targetClass="fm.mrc.expensetracker.QuickEntryActivity"
+            android:targetPackage="fm.mrc.expensetracker" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="split_bill"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_split">
+        <intent
+            android:action="fm.mrc.expensetracker.OPEN_TOOLS"
+            android:targetClass="fm.mrc.expensetracker.MainActivity"
+            android:targetPackage="fm.mrc.expensetracker" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="planner"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_planner">
+        <intent
+            android:action="fm.mrc.expensetracker.OPEN_TOOLS"
+            android:targetClass="fm.mrc.expensetracker.MainActivity"
+            android:targetPackage="fm.mrc.expensetracker" />
+    </shortcut>
+</shortcuts>

@@ -62,7 +62,7 @@ fun BudgetsScreen(
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        verticalArrangement = Arrangement.spacedBy(LocalCustomization.current.layout.density.gap.dp)
     ) {
         MonthSelector(month, onMonthChange)
         Text(

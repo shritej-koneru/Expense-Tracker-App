@@ -2,5 +2,6 @@
 <!-- Android 11 and older. Keeps financial records out of backups. -->
 <full-backup-content>
     <exclude domain="database" path="." />
+    <exclude domain="file" path="backgrounds" />
     <exclude domain="sharedpref" path="ai_settings.xml" />
 </full-backup-content>

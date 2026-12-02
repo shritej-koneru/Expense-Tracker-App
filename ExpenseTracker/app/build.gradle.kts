@@ -13,8 +13,8 @@ android {
         // 26 (Android 8.0) provides java.time without extra libraries.
         minSdk = 26
         targetSdk = 34
-        versionCode = 6
-        versionName = "2.4"
+        versionCode = 7
+        versionName = "2.5"
 
         vectorDrawables {
             useSupportLibrary = true
@@ -65,6 +65,9 @@ dependencies {
     implementation(libs.androidx.ui.tooling.preview)
     implementation(libs.androidx.material3)
     implementation("androidx.compose.material:material-icons-core")
+    // Home screen widgets, with Material You colours.
+    implementation("androidx.glance:glance-appwidget:1.0.0")
+    implementation("androidx.glance:glance-material3:1.0.0")
     debugImplementation(libs.androidx.ui.tooling)
     testImplementation(libs.junit)
     // The real org.json for unit tests. On the phone it is part of Android.
