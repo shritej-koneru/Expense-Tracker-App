@@ -69,7 +69,7 @@ import java.time.format.DateTimeFormatter
 // Charts are drawn with Compose itself, so no chart library is needed.
 
 private val isDarkChart: Boolean
-    @Composable get() = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    @Composable get() = MaterialTheme.colorScheme.onSurface.luminance() > 0.5f
 
 // Checked for colour-blind separation on this app's card colours. Text still uses
 // incomeColor()/expenseColor(), and every mark has a written label as well.

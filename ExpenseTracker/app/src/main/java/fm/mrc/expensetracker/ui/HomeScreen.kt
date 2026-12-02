@@ -42,6 +42,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
@@ -49,6 +52,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.mutableStateOf
@@ -58,6 +63,8 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -66,7 +73,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.border
 import fm.mrc.expensetracker.data.Transaction
+import fm.mrc.expensetracker.data.Transfer
+import fm.mrc.expensetracker.domain.ALL_SPACES
+import java.time.Instant
+import java.time.ZoneId
+import fm.mrc.expensetracker.domain.HomeSection
+import fm.mrc.expensetracker.domain.RowStyle
+import fm.mrc.expensetracker.domain.StyledComponent
 import fm.mrc.expensetracker.domain.Totals
 import fm.mrc.expensetracker.domain.byCategory
 import fm.mrc.expensetracker.domain.formatMoney
@@ -98,13 +113,20 @@ fun HomeScreen(
     onCopyTransaction: (Transaction) -> Unit,
     onDeleteTransaction: (Transaction) -> Unit,
     listState: LazyListState,
+    spaces: SpacesUi,
+    topInsight: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    val searching = query.isNotBlank()
+    val layout = LocalCustomization.current.layout
+    val searchShown = layout.section(HomeSection.SEARCH).visible
+    val filtersShown = layout.section(HomeSection.FILTERS).visible
+    // A hidden search box or filter must not keep hiding entries.
+    val searching = searchShown && query.isNotBlank()
+    val activeFilter = if (filtersShown) filter else TypeFilter.ALL
     val inMonth = all.inMonth(month)
     // A search looks through all months; otherwise the list follows the month selector.
     val shown = (if (searching) all.matching(query) else inMonth).filter {
-        when (filter) {
+        when (activeFilter) {
             TypeFilter.ALL -> true
             TypeFilter.EXPENSE -> !it.isIncome
             TypeFilter.INCOME -> it.isIncome
@@ -115,104 +137,53 @@ fun HomeScreen(
     // Do not add animateItemPlacement to this list: with this Compose version it left new
     // entries hidden behind older ones until the app restarted.
     val byDay = shown.groupBy { it.localDateTime().toLocalDate() }
+    // Transfers are not transactions: they only show here, and only when nothing narrows the list.
+    val zone = ZoneId.systemDefault()
+    val transfersByDay = (if (searching || activeFilter != TypeFilter.ALL) emptyList() else spaces.transfers)
+        .groupBy { Instant.ofEpochSecond(it.date).atZone(zone).toLocalDate() }
+        .filter { searching || YearMonth.from(it.key) == month }
+    val days = (byDay.keys + transfersByDay.keys).sortedDescending()
     val dayFormat = DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL)
     val tapHaptic = rememberTapHaptic()
     val scope = rememberCoroutineScope()
-    // Where the "History" heading sits: totals, month and summary, plus the optional cards.
-    val historyIndex = 3 + (if (reminder != null) 1 else 0) + (if (overBudget.isNotEmpty()) 1 else 0)
+    // The sections above and below the History heading, in the user's order.
+    val (historySections, topSections) = layout.sections.filter {
+        it.visible && when (it.section) {
+            HomeSection.REMINDER -> reminder != null
+            HomeSection.OVER_BUDGET -> overBudget.isNotEmpty()
+            else -> true
+        }
+    }.partition { it.section.inHistory }
+    // Total balance comes before them, so the heading's position is one more than their count.
+    val historyIndex = 1 + topSections.size + if (topInsight != null) 1 else 0
     // The entry a swipe asked to delete. Saved, so rotating keeps the question open.
     var confirmDeleteId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var confirmDeleteTransfer by rememberSaveable { mutableStateOf<Long?>(null) }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         state = listState,
         // The bottom space keeps the last row clear of the add button.
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        verticalArrangement = Arrangement.spacedBy(layout.density.gap.dp)
     ) {
-        item(key = "totals") { TotalsCard(all.totals()) }
-        if (reminder != null) {
-            item(key = "reminder") {
-                PressableCard(
-                    onClick = onOpenTools,
-                    modifier = Modifier
-                        .fillMaxWidth(),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f)
-                    )
-                ) {
-                    Row(
-                        Modifier.padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .alertPulse()
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.secondary.copy(alpha = 0.18f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                Icons.Default.Notifications,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.secondary
-                            )
-                        }
-                        Column(Modifier.weight(1f)) {
-                            Text(reminder, style = MaterialTheme.typography.titleSmall)
-                            Text(
-                                "Tap to open Tools",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
+        item(key = "spaces") { SpaceBar(spaces) }
+        item(key = "totals") {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                TotalsCard(all.totals(), spaces)
+                if (spaces.selected == ALL_SPACES) SpaceComparison(spaces)
             }
         }
-        item(key = "month") { MonthSelector(month, onMonthChange) }
-        item(key = "summary") { SummaryCard(inMonth) }
-        if (overBudget.isNotEmpty()) {
-            item(key = "over") {
-                Card(
-                    Modifier
-                        .fillMaxWidth(),
-                    shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.errorContainer
-                    )
-                ) {
-                    Row(
-                        Modifier.padding(16.dp),
-                        verticalAlignment = Alignment.Top,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Icon(
-                            Icons.Default.Warning,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onErrorContainer,
-                            modifier = Modifier
-                                .padding(top = 2.dp)
-                                .alertPulse()
-                        )
-                        Column {
-                            Text(
-                                "Over budget",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onErrorContainer
-                            )
-                            Spacer(Modifier.height(4.dp))
-                            overBudget.forEach { (category, spent) ->
-                                Text(
-                                    "$category: ${formatMoney(spent - budgets.getValue(category))} over",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onErrorContainer
-                                )
-                            }
-                        }
-                    }
+        if (topInsight != null) item(key = "insight") { topInsight() }
+        topSections.forEach { config ->
+            item(key = config.section.name) {
+                val compact = config.variant == 1
+                when (config.section) {
+                    HomeSection.REMINDER -> ReminderCard(reminder.orEmpty(), compact, onOpenTools)
+                    HomeSection.MONTH -> MonthSelector(month, onMonthChange, plain = compact)
+                    HomeSection.SUMMARY -> SummaryCard(inMonth, config.variant)
+                    HomeSection.OVER_BUDGET -> OverBudgetCard(overBudget, budgets, compact)
+                    else -> Unit
                 }
             }
         }
@@ -232,55 +203,27 @@ fun HomeScreen(
                 }
             }
         }
-        item(key = "search") {
-            OutlinedTextField(
-                value = query,
-                onValueChange = onQueryChange,
-                placeholder = { Text("Search notes or categories") },
-                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                trailingIcon = {
-                    if (query.isNotEmpty()) {
-                        IconButton(onClick = {
-                            tapHaptic()
-                            onQueryChange("")
-                        }) {
-                            Icon(Icons.Default.Close, contentDescription = "Clear search")
-                        }
-                    }
-                },
-                singleLine = true,
-                shape = RoundedCornerShape(16.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                    unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                ),
-                // Brings the history to the top, so results show above the keyboard.
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .onFocusChanged {
-                        if (it.isFocused) {
+        historySections.forEach { config ->
+            item(key = config.section.name) {
+                if (config.section == HomeSection.SEARCH) {
+                    SearchBox(
+                        query = query,
+                        // Scrolls again once typing starts: when the box first gets focus the
+                        // keyboard is not up yet, so a short list cannot scroll far enough.
+                        onQueryChange = {
+                            onQueryChange(it)
                             scope.launch { listState.animateScrollToItem(historyIndex) }
-                        }
-                    }
-            )
-        }
-        item(key = "filters") {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TypeFilter.values().forEach {
-                    FilterChip(
-                        selected = filter == it,
-                        onClick = {
-                            tapHaptic()
-                            onFilterChange(it)
                         },
-                        label = { Text(it.label) },
-                        shape = RoundedCornerShape(12.dp)
+                        iconOnly = config.variant == 1,
+                        // Brings the history to the top, so results show above the keyboard.
+                        onFocused = { scope.launch { listState.animateScrollToItem(historyIndex) } }
                     )
+                } else {
+                    FilterRow(filter, onFilterChange, segmented = config.variant == 1)
                 }
             }
         }
-        if (shown.isEmpty()) {
+        if (shown.isEmpty() && transfersByDay.isEmpty()) {
             item(key = "empty") {
                 Card(
                     modifier = Modifier
@@ -322,7 +265,8 @@ fun HomeScreen(
                 }
             }
         }
-        byDay.forEach { (day, rows) ->
+        days.forEach { day ->
+            val rows = byDay[day].orEmpty()
             item(key = "day-$day") {
                 Text(
                     day.format(dayFormat),
@@ -332,9 +276,13 @@ fun HomeScreen(
                         .padding(top = 6.dp, start = 4.dp)
                 )
             }
+            items(transfersByDay[day].orEmpty(), key = { "transfer-${it.id}" }) { transfer ->
+                TransferRow(transfer, spaces, onClick = { confirmDeleteTransfer = transfer.id })
+            }
             items(rows, key = { it.id }) { tx ->
                 SwipeableTransactionRow(
                     transaction = tx,
+                    style = layout.rows,
                     swipeEnabled = swipeActionsEnabled,
                     onClick = { onOpen(tx) },
                     onCopy = { onCopyTransaction(tx) },
@@ -344,6 +292,29 @@ fun HomeScreen(
         }
     }
 
+    spaces.transfers.firstOrNull { it.id == confirmDeleteTransfer }?.let { transfer ->
+        val blue = transferColor()
+        AlertDialog(
+            onDismissRequest = { confirmDeleteTransfer = null },
+            title = { Text("Transfer", color = blue) },
+            text = {
+                Text(
+                    "${formatMoney(transfer.amountMinor)} from ${spaces.name(transfer.fromSpace)} to " +
+                        "${spaces.name(transfer.toSpace)}" +
+                        (if (transfer.note.isBlank()) "" else "\n${transfer.note}") +
+                        "\n\nDeleting it puts the money back where it came from.",
+                    color = blue
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDeleteTransfer = null
+                    spaces.onDeleteTransfer(transfer)
+                }) { Text("Delete transfer", color = blue) }
+            },
+            dismissButton = { TextButton(onClick = { confirmDeleteTransfer = null }) { Text("Close") } }
+        )
+    }
     all.firstOrNull { it.id == confirmDeleteId }?.let { target ->
         DeleteDialog(
             transaction = target,
@@ -353,6 +324,188 @@ fun HomeScreen(
             },
             onDismiss = { confirmDeleteId = null }
         )
+    }
+}
+
+@Composable
+private fun ReminderCard(reminder: String, compact: Boolean, onClick: () -> Unit) {
+    PressableCard(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f)
+        )
+    ) {
+        Row(
+            Modifier.padding(if (compact) 10.dp else 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(if (compact) 24.dp else 38.dp)
+                    .alertPulse()
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.secondary.copy(alpha = 0.18f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    Icons.Default.Notifications,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.secondary,
+                    modifier = Modifier.size(if (compact) 16.dp else 24.dp)
+                )
+            }
+            Column(Modifier.weight(1f)) {
+                if (compact) {
+                    Text(reminder.replace("\n", " · "), style = MaterialTheme.typography.bodySmall)
+                } else {
+                    Text(reminder, style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        "Tap to open Tools",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OverBudgetCard(
+    overBudget: List<Pair<String, Long>>,
+    budgets: Map<String, Long>,
+    compact: Boolean
+) {
+    Card(
+        Modifier.fillMaxWidth(),
+        shape = cardShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)
+    ) {
+        Row(
+            Modifier.padding(if (compact) 10.dp else 16.dp),
+            verticalAlignment = if (compact) Alignment.CenterVertically else Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Icon(
+                Icons.Default.Warning,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onErrorContainer,
+                modifier = Modifier
+                    .padding(top = if (compact) 0.dp else 2.dp)
+                    .alertPulse()
+            )
+            if (compact) {
+                Text(
+                    "Over budget: " + overBudget.joinToString { it.first },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onErrorContainer
+                )
+            } else {
+                Column {
+                    Text(
+                        "Over budget",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onErrorContainer
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    overBudget.forEach { (category, spent) ->
+                        Text(
+                            "$category: ${formatMoney(spent - budgets.getValue(category))} over",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onErrorContainer
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** [iconOnly] starts as a single button and opens into the box when tapped. */
+@Composable
+private fun SearchBox(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    iconOnly: Boolean,
+    onFocused: () -> Unit
+) {
+    val tapHaptic = rememberTapHaptic()
+    var opened by rememberSaveable { mutableStateOf(false) }
+    if (iconOnly && !opened && query.isEmpty()) {
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+            IconButton(onClick = {
+                tapHaptic()
+                opened = true
+            }) {
+                Icon(Icons.Default.Search, contentDescription = "Search notes or categories")
+            }
+        }
+        return
+    }
+    val focus = remember { FocusRequester() }
+    if (iconOnly) LaunchedEffect(Unit) { if (query.isEmpty()) focus.requestFocus() }
+    OutlinedTextField(
+        value = query,
+        onValueChange = onQueryChange,
+        placeholder = { Text("Search notes or categories") },
+        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+        trailingIcon = {
+            if (query.isNotEmpty() || iconOnly) {
+                IconButton(onClick = {
+                    tapHaptic()
+                    onQueryChange("")
+                    opened = false
+                }) {
+                    Icon(Icons.Default.Close, contentDescription = "Clear search")
+                }
+            }
+        },
+        singleLine = true,
+        shape = cardShape(16.dp),
+        colors = OutlinedTextFieldDefaults.colors(
+            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .focusRequester(focus)
+            .onFocusChanged { if (it.isFocused) onFocused() }
+    )
+}
+
+@Composable
+private fun FilterRow(filter: TypeFilter, onChange: (TypeFilter) -> Unit, segmented: Boolean) {
+    val tapHaptic = rememberTapHaptic()
+    if (segmented) {
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            TypeFilter.values().forEachIndexed { index, option ->
+                SegmentedButton(
+                    selected = filter == option,
+                    onClick = {
+                        tapHaptic()
+                        onChange(option)
+                    },
+                    shape = SegmentedButtonDefaults.itemShape(index, TypeFilter.values().size)
+                ) { Text(option.label) }
+            }
+        }
+    } else {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TypeFilter.values().forEach {
+                FilterChip(
+                    selected = filter == it,
+                    onClick = {
+                        tapHaptic()
+                        onChange(it)
+                    },
+                    label = { Text(it.label) },
+                    shape = RoundedCornerShape(12.dp)
+                )
+            }
+        }
     }
 }
 
@@ -380,35 +533,44 @@ private fun DeleteDialog(transaction: Transaction, onConfirm: () -> Unit, onDism
 
 /** All-time figures: the balance first and largest, then everything earned and spent. */
 @Composable
-private fun TotalsCard(totals: Totals) {
+private fun TotalsCard(totals: Totals, spaces: SpacesUi) {
+    val shape = cardShape(24.dp)
+    val space = spaces.current
+    val balance = spaces.balance
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .tutorialTarget(TutorialTargets.HOME_SUMMARY),
-        shape = RoundedCornerShape(24.dp),
+            .tutorialTarget(TutorialTargets.HOME_SUMMARY)
+            .componentBackground(StyledComponent.SUMMARY, shape),
+        shape = shape,
+        border = space?.let { BorderStroke(2.dp, spaceColor(it)) },
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.primaryContainer
+            containerColor = Color.Transparent,
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
         )
     ) {
         Column(
-            Modifier.fillMaxWidth().padding(20.dp),
+            Modifier.fillMaxWidth().padding((LocalCustomization.current.layout.density.pad + 2).dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
-                "Total balance",
+                if (space == null) "All Spaces combined balance" else "${space.name} balance",
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onPrimaryContainer
             )
             AnimatedMoneyText(
-                amountMinor = totals.net,
+                amountMinor = balance,
                 style = MaterialTheme.typography.displaySmall,
                 fontWeight = FontWeight.Bold,
-                color = if (totals.net >= 0) {
+                color = if (balance >= 0) {
                     MaterialTheme.colorScheme.onPrimaryContainer
                 } else {
                     expenseColor()
                 }
             )
+            goalText(space, balance)?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
+            }
             Spacer(Modifier.height(16.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 TotalTile("Total income", totals.income, incomeColor(), Modifier.weight(1f))
@@ -419,21 +581,30 @@ private fun TotalsCard(totals: Totals) {
 }
 
 @Composable
-private fun TotalTile(label: String, amountMinor: Long, color: Color, modifier: Modifier) {
+private fun TotalTile(
+    label: String,
+    amountMinor: Long,
+    color: Color,
+    modifier: Modifier,
+    small: Boolean = false,
+    background: Color = MaterialTheme.colorScheme.surface
+) {
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surface
+        shape = cardShape(if (small) 14.dp else 16.dp),
+        color = background
     ) {
-        Column(Modifier.padding(12.dp)) {
+        Column(Modifier.padding(if (small) 10.dp else 12.dp)) {
             Text(
                 label,
-                style = MaterialTheme.typography.labelMedium,
+                style = if (small) MaterialTheme.typography.labelSmall
+                else MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             AnimatedMoneyText(
                 amountMinor = amountMinor,
-                style = MaterialTheme.typography.titleMedium,
+                style = if (small) MaterialTheme.typography.titleSmall
+                else MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 color = color
             )
@@ -441,103 +612,116 @@ private fun TotalTile(label: String, amountMinor: Long, color: Color, modifier: 
     }
 }
 
+/** [variant]: 0 full, 1 compact (just the figure left), 2 the three figures as separate tiles. */
 @Composable
-private fun SummaryCard(inMonth: List<Transaction>) {
+private fun SummaryCard(inMonth: List<Transaction>, variant: Int) {
     val totals = inMonth.totals()
     val isPositive = totals.net >= 0
+    val title = if (isPositive) "Left this month" else "Overspent this month"
+    val pad = LocalCustomization.current.layout.density.pad.dp
+    val shape = cardShape(22.dp)
+    val line = null
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .animateContentSize(),
-        shape = RoundedCornerShape(22.dp),
+            .animateContentSize()
+            .componentBackground(
+                StyledComponent.SUMMARY,
+                shape,
+                base = MaterialTheme.colorScheme.surfaceContainerLow,
+                defaultBorder = line
+            ),
+        shape = shape,
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-        ),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+            containerColor = Color.Transparent,
+            contentColor = MaterialTheme.colorScheme.onSurface
+        )
     ) {
-        Column(Modifier.padding(18.dp)) {
-            Row(
-                Modifier.fillMaxWidth(),
+        when (variant) {
+            1 -> Row(
+                Modifier.fillMaxWidth().padding(horizontal = pad, vertical = pad * 0.7f),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    if (isPositive) "Left this month" else "Overspent this month",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold
-                )
-                StatusPill(
-                    text = if (isPositive) "On track" else "Over",
-                    containerColor = if (isPositive) {
-                        MaterialTheme.colorScheme.primaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.errorContainer
-                    },
-                    contentColor = if (isPositive) {
-                        MaterialTheme.colorScheme.onPrimaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.onErrorContainer
-                    },
-                    modifier = if (!isPositive) Modifier.alertPulse() else Modifier
+                Text(title, style = MaterialTheme.typography.titleSmall)
+                AnimatedMoneyText(
+                    amountMinor = totals.net,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = if (isPositive) incomeColor() else expenseColor()
                 )
             }
-            Spacer(Modifier.height(6.dp))
-            AnimatedMoneyText(
-                amountMinor = totals.net,
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold,
-                color = if (isPositive) incomeColor() else expenseColor()
-            )
-            if (totals.income > 0 || totals.expense > 0) {
-                Spacer(Modifier.height(10.dp))
-                AmountBar(
-                    value = totals.expense,
-                    max = maxOf(totals.income, totals.expense),
-                    color = if (totals.expense > totals.income) expenseColor() else MaterialTheme.colorScheme.primary
-                )
-            }
-            Spacer(Modifier.height(10.dp))
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            // The figure left gets a whole line: three across split large amounts in two.
+            2 -> Column(
+                Modifier.fillMaxWidth().padding(pad * 0.6f),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Surface(
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainer
-                ) {
-                    Column(Modifier.padding(10.dp)) {
-                        Text(
-                            "Income",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        AnimatedMoneyText(
-                            amountMinor = totals.income,
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = incomeColor()
-                        )
-                    }
+                TotalTile(
+                    title,
+                    totals.net,
+                    if (isPositive) incomeColor() else expenseColor(),
+                    Modifier.fillMaxWidth()
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TotalTile("Income", totals.income, incomeColor(), Modifier.weight(1f), small = true)
+                    TotalTile("Spent", totals.expense, expenseColor(), Modifier.weight(1f), small = true)
                 }
-                Surface(
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainer
+            }
+            else -> Column(Modifier.padding(pad)) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(Modifier.padding(10.dp)) {
-                        Text(
-                            "Spent",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        AnimatedMoneyText(
-                            amountMinor = totals.expense,
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = expenseColor()
-                        )
-                    }
+                    Text(
+                        title,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    StatusPill(
+                        text = if (isPositive) "On track" else "Over",
+                        containerColor = if (isPositive) {
+                            MaterialTheme.colorScheme.primaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.errorContainer
+                        },
+                        contentColor = if (isPositive) {
+                            MaterialTheme.colorScheme.onPrimaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onErrorContainer
+                        },
+                        modifier = if (!isPositive) Modifier.alertPulse() else Modifier
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+                AnimatedMoneyText(
+                    amountMinor = totals.net,
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = if (isPositive) incomeColor() else expenseColor()
+                )
+                if (totals.income > 0 || totals.expense > 0) {
+                    Spacer(Modifier.height(10.dp))
+                    AmountBar(
+                        value = totals.expense,
+                        max = maxOf(totals.income, totals.expense),
+                        color = if (totals.expense > totals.income) expenseColor()
+                        else MaterialTheme.colorScheme.primary
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    TotalTile(
+                        "Income", totals.income, incomeColor(), Modifier.weight(1f), small = true,
+                        background = MaterialTheme.colorScheme.surfaceContainer
+                    )
+                    TotalTile(
+                        "Spent", totals.expense, expenseColor(), Modifier.weight(1f), small = true,
+                        background = MaterialTheme.colorScheme.surfaceContainer
+                    )
                 }
             }
         }
@@ -547,6 +731,7 @@ private fun SummaryCard(inMonth: List<Transaction>) {
 @Composable
 private fun SwipeableTransactionRow(
     transaction: Transaction,
+    style: RowStyle,
     swipeEnabled: Boolean,
     onClick: () -> Unit,
     onCopy: () -> Unit,
@@ -554,7 +739,7 @@ private fun SwipeableTransactionRow(
     modifier: Modifier = Modifier
 ) {
     if (!swipeEnabled) {
-        TransactionRow(transaction, onClick, modifier)
+        TransactionRow(transaction, style, onClick, modifier)
         return
     }
     val haptic = LocalHapticFeedback.current
@@ -602,7 +787,7 @@ private fun SwipeableTransactionRow(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .clip(RoundedCornerShape(18.dp))
+                    .clip(cardShape(18.dp))
                     .background(bgColor)
                     .padding(horizontal = 20.dp),
                 contentAlignment = if (direction == SwipeToDismissBoxValue.StartToEnd) {
@@ -639,16 +824,61 @@ private fun SwipeableTransactionRow(
             }
         }
     ) {
-        TransactionRow(transaction, onClick)
+        TransactionRow(transaction, style, onClick)
+    }
+}
+
+/** Money moved between Spaces. Blue, with no plus or minus: it is neither income nor spending. */
+@Composable
+private fun TransferRow(transfer: Transfer, spaces: SpacesUi, onClick: () -> Unit) {
+    val blue = transferColor()
+    PressableCard(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth().border(BorderStroke(1.dp, blue.copy(alpha = 0.5f)), cardShape(18.dp)),
+        component = StyledComponent.ROWS
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                Modifier.size(40.dp).clip(CircleShape).background(blue.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center
+            ) { Text("\u2192", style = MaterialTheme.typography.titleMedium, color = blue) }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                Text(
+                    "${spaces.name(transfer.fromSpace)} to ${spaces.name(transfer.toSpace)}",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = blue,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    if (transfer.note.isBlank()) "Transfer" else "Transfer · ${transfer.note}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Text(
+                formatMoney(transfer.amountMinor),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = blue
+            )
+        }
     }
 }
 
 @Composable
 private fun TransactionRow(
     transaction: Transaction,
+    style: RowStyle,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val compact = style == RowStyle.COMPACT
+    val detailed = style == RowStyle.DETAILED
     val time = transaction.localDateTime()
         .format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT))
     val note = transaction.description.ifBlank { null }
@@ -664,40 +894,63 @@ private fun TransactionRow(
     }
     val initial = transaction.category.firstOrNull()?.uppercaseChar()?.toString() ?: "•"
 
-    PressableCard(onClick = onClick, modifier = modifier.fillMaxWidth()) {
+    // 12 dp at the balanced spacing.
+    val vertical = (LocalCustomization.current.layout.density.pad * 2 / 3).dp
+    PressableCard(
+        onClick = onClick,
+        modifier = modifier.fillMaxWidth(),
+        component = StyledComponent.ROWS
+    ) {
         Row(
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
+                .padding(horizontal = 14.dp, vertical = if (compact) vertical * 0.6f else vertical),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .background(badgeBg),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = initial,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = badgeFg
-                )
+            if (!compact) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(badgeBg),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = initial,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = badgeFg
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
             }
-            Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f).padding(end = 8.dp)) {
                 Text(
                     note ?: transaction.category,
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 2,
+                    style = if (compact) MaterialTheme.typography.bodyLarge
+                    else MaterialTheme.typography.titleMedium,
+                    maxLines = if (compact) 1 else 2,
                     overflow = TextOverflow.Ellipsis
                 )
-                Text(
-                    if (note == null) time else "${transaction.category} · $time",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                if (detailed) {
+                    Text(
+                        transaction.category + " · " + (if (transaction.isIncome) "Income" else "Expense"),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        transaction.localDateTime()
+                            .format(DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else if (!compact) {
+                    Text(
+                        if (note == null) time else "${transaction.category} · $time",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
             // The sign means colour is not the only way to tell income from spending.
             Text(

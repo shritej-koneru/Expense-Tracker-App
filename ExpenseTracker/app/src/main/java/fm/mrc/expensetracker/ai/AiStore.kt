@@ -83,4 +83,30 @@ class AiStore(context: Context) {
     var autoCategorise: Boolean
         get() = prefs.getBoolean("auto_categorise", true)
         set(value) = prefs.edit().putBoolean("auto_categorise", value).apply()
+
+    var mode: ProcessingMode
+        get() = ProcessingMode.values().firstOrNull { it.name == prefs.getString("mode", null) } ?: ProcessingMode.HYBRID
+        set(value) = prefs.edit().putString("mode", value.name).apply()
+
+    var askBeforeCloud: Boolean
+        get() = prefs.getBoolean("ask_before_cloud", false)
+        set(value) = prefs.edit().putBoolean("ask_before_cloud", value).apply()
+
+    var localRequests: Int
+        get() = prefs.getInt("local_requests", 0)
+        set(value) = prefs.edit().putInt("local_requests", value).apply()
+
+    var cloudRequests: Int
+        get() = prefs.getInt("cloud_requests", 0)
+        set(value) = prefs.edit().putInt("cloud_requests", value).apply()
+
+    /** Past chats, words only. Like memories, kept in this file and out of backups. */
+    var chats: List<SavedChat>
+        get() = decodeChats(prefs.getString("chats", null))
+        set(value) = prefs.edit().putString("chats", encodeChats(value)).apply()
+
+    /** Saved memories. They live in this file, which is left out of every backup. */
+    var memories: List<Memory>
+        get() = decodeMemories(prefs.getString("memories", null))
+        set(value) = prefs.edit().putString("memories", encodeMemories(value)).apply()
 }

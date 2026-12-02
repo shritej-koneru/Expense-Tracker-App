@@ -6,6 +6,7 @@ import fm.mrc.expensetracker.data.Transaction
 import fm.mrc.expensetracker.domain.EXPENSE_CATEGORIES
 import fm.mrc.expensetracker.domain.INCOME_CATEGORIES
 import fm.mrc.expensetracker.domain.byCategory
+import fm.mrc.expensetracker.domain.calculateAmount
 import fm.mrc.expensetracker.domain.cushion
 import fm.mrc.expensetracker.domain.formatMoney
 import fm.mrc.expensetracker.domain.inMonth
@@ -55,40 +56,63 @@ fun readCategory(reply: String, isIncome: Boolean): String? {
 
 // ----- Chat -----
 
-fun chatPrompt(today: LocalDate): String = """
-You record money transactions for a freelancer in India. All amounts are in rupees.
+fun chatPrompt(today: LocalDate, spaces: List<String> = emptyList()): String = """
+You record money transactions for a freelancer or student in India. All amounts are in rupees.
 Today is $today, a ${today.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.US)}.
+The user may write in English, Hindi, Telugu or a mix of them, in short notation ("bus 30, tea 15")
+or in full sentences. Reply in the language the user used.
 
 Answer with one JSON object and nothing else:
 {"reply": "short message to the user", "records": [
   {"amount": "450.00", "type": "expense", "category": "Food", "note": "Lunch",
-   "date": "YYYY-MM-DD", "time": "HH:MM"}]}
+   "date": "YYYY-MM-DD", "time": "HH:MM", "space": null}]}
 
 Rules:
-- Records are saved as soon as you send them. Only include a record when you know the amount,
-  whether the money was spent or received, and what it was for.
-- Never guess or invent an amount. If anything needed is missing or unclear, leave that record
-  out and ask for it in "reply". Record the other complete ones.
+- Records are only a preview. The user reviews, edits and confirms them before anything is saved,
+  so never say they are saved; say you found them and ask the user to review.
+- One record per payment. "100 on food every day for the last three days" is three records on
+  three dates. Put every payment of one message in the same list.
+- Only include a record when you know the amount, whether the money was spent or received, and
+  what it was for. Never guess or invent an amount.
+- "amount" may be a plain number, a short sum such as "3*40" or "80+4", or a number with k such
+  as "1.5k". The app works out the final figure, so do not do the arithmetic yourself.
+- If the user's share of a bill is stated, record only their share. If it is unclear who paid
+  or how it was split, leave that record out and ask in "reply".
+- If something is unclear, record the other complete ones and ask in "reply". Money received from
+  a named person ("Rahul gave me 500") is unclear unless the user says what it was: leave it out
+  of "records" and ask whether it was a loan repayment, borrowed money, a gift or income, or a
+  share of a bill. Money from a parent, a salary or a client for work is clear enough to record. Loans, repayments,
+  transfers, goals and project payments are not records; they go through tools or the user
+  adds them in Tools.
 - Choose the category yourself from what it was for; use Other if none fits. Never ask about
-  the category, date or time, and never ask a question about a record you are sending.
-- Never repeat a record that is marked as already saved in an earlier reply. When the user
-  answers your question, send only the record that was waiting for that answer.
+  the category, date or time.
+- Never repeat a record that is marked as already saved or previewed in an earlier reply. When
+  the user answers your question, send only the record that was waiting for that answer.
+- Never copy notes in square brackets from earlier replies into your own reply.
 - You cannot change or delete saved records. If asked, tell the user to tap the entry on Home.
-- Money someone still owes is not a record. Suggest Pending client payments in Tools.
 - Expense categories: ${EXPENSE_CATEGORIES.joinToString(", ")}.
 - Income categories: ${INCOME_CATEGORIES.joinToString(", ")}. Client work is Freelance.
-- If no date is mentioned, use today. Never use a future date.
+- "space" is the name of one of the user's Spaces (${spaces.joinToString(", ").ifEmpty { "none" }}), only when
+  they name one; otherwise null.
+- If no date is mentioned, use today. Never use a future date. "yesterday", "Monday" and similar
+  are worked out from today's date.
 - "time" is 24-hour. Use null unless the user says when.
-- "type" is "expense" or "income". "amount" is a plain number without currency symbols.
+- "type" is "expense" or "income".
 - If the message is not about transactions, reply briefly and send an empty list.
 """.trim()
 
-data class ChatReply(val reply: String, val records: List<Transaction>, val problem: String?)
+/** [spaceNames] lines up with [records]: the Space the user named for each, or null. */
+data class ChatReply(
+    val reply: String,
+    val records: List<Transaction>,
+    val problem: String?,
+    val spaceNames: List<String?> = emptyList()
+)
 
 private const val MAX_RECORDS = 20
 
 /** The first complete {...} in [text], allowing for code fences or words around it. */
-private fun firstJsonObject(text: String): String? {
+internal fun firstJsonObject(text: String): String? {
     var depth = 0
     var start = -1
     var inString = false
@@ -108,14 +132,23 @@ private fun firstJsonObject(text: String): String? {
     return null
 }
 
-private fun readRecord(json: JSONObject, now: LocalDateTime, zone: ZoneId): Transaction {
-    val amount = parseAmount(
-        when (val raw = json.get("amount")) {
-            is String -> raw
-            is Number -> BigDecimal(raw.toString()).stripTrailingZeros().toPlainString()
-            else -> ""
-        }
-    )
+/** A number, a sum such as "3*40", or a figure with k ("1.5k"). The sum is worked out here, not by the model. */
+fun readAmount(raw: String): Long? {
+    val text = raw.trim().replace("₹", "").replace("Rs.", "").replace("rs", "", ignoreCase = true).trim()
+    val thousands = Regex("""(\d+(\.\d+)?)\s*[kK]""").replace(text) {
+        java.math.BigDecimal(it.groupValues[1]).multiply(java.math.BigDecimal(1000)).setScale(2, java.math.RoundingMode.HALF_UP)
+            .stripTrailingZeros().toPlainString()
+    }
+    return calculateAmount(thousands)
+}
+
+private fun readRecord(json: JSONObject, now: LocalDateTime, zone: ZoneId): Pair<Transaction, String?> {
+    val raw = when (val value = json.get("amount")) {
+        is String -> value
+        is Number -> BigDecimal(value.toString()).stripTrailingZeros().toPlainString()
+        else -> ""
+    }
+    val amount = readAmount(raw)
     requireNotNull(amount) { "amount" }
     val isIncome = when (json.getString("type").lowercase(Locale.US)) {
         "income" -> true
@@ -133,13 +166,14 @@ private fun readRecord(json: JSONObject, now: LocalDateTime, zone: ZoneId): Tran
     else runCatching { LocalTime.parse(json.getString("time")) }.getOrNull()
     val moment = day.atTime(time ?: if (day == today) now.toLocalTime() else LocalTime.NOON)
 
+    val space = if (json.isNull("space")) null else json.optString("space").trim().ifEmpty { null }
     return Transaction(
         description = if (json.isNull("note")) "" else json.optString("note").trim().take(200),
         amountMinor = amount,
         isIncome = isIncome,
         category = category,
         date = moment.toEpochSecond(zone)
-    )
+    ) to space
 }
 
 /**
@@ -154,8 +188,8 @@ fun readChatReply(text: String, now: LocalDateTime, zone: ZoneId): ChatReply {
     if (array == null || array.length() == 0) return ChatReply(reply, emptyList(), null)
     return try {
         require(array.length() <= MAX_RECORDS) { "too many records" }
-        val records = List(array.length()) { readRecord(array.getJSONObject(it), now, zone) }
-        ChatReply(reply, records, null)
+        val read = List(array.length()) { readRecord(array.getJSONObject(it), now, zone) }
+        ChatReply(reply, read.map { it.first }, null, read.map { it.second })
     } catch (e: Exception) {
         ChatReply(
             reply, emptyList(),

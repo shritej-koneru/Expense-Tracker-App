@@ -5,6 +5,7 @@ import fm.mrc.expensetracker.data.PendingPayment
 import fm.mrc.expensetracker.data.Recurring
 import fm.mrc.expensetracker.data.Transaction
 import org.junit.Assert.assertEquals
+import fm.mrc.expensetracker.domain.DEFAULT_SPACE
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -132,9 +133,9 @@ class DomainTest {
     fun csvQuotesTextAndBlocksSpreadsheetFormulas() {
         val rows = listOf(tx(150055, description = "=HYPERLINK(\"x\"), a"))
         assertEquals(
-            "Date,Type,Category,Description,Amount\r\n" +
-                "2026-11-10 12:00,Expense,\"Food\",\"'=HYPERLINK(\"\"x\"\"), a\",1500.55\r\n",
-            toCsv(rows, india)
+            "Date,Space,Type,Category,Description,Amount\r\n" +
+                "2026-11-10 12:00,\"Main\",Expense,\"Food\",\"'=HYPERLINK(\"\"x\"\"), a\",1500.55\r\n",
+            toCsv(rows, india, listOf(DEFAULT_SPACE))
         )
     }
 
