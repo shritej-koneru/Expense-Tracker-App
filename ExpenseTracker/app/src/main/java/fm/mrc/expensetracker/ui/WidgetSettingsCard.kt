@@ -82,6 +82,7 @@ fun WidgetSettingsCard() {
             listOf(
                 "Overview" to fm.mrc.expensetracker.widget.OverviewReceiver::class.java,
                 "Compact" to fm.mrc.expensetracker.widget.CompactReceiver::class.java,
+                "Spending graph" to fm.mrc.expensetracker.widget.AnalyticsReceiver::class.java,
                 "Quick actions" to fm.mrc.expensetracker.widget.ActionsReceiver::class.java
             ).forEach { (name, receiver) ->
                 androidx.compose.material3.OutlinedButton(onClick = {

@@ -230,11 +230,13 @@ behind loans are not sent.
 
 | Widget | Shows |
 | --- | --- |
-| Overview | Balance, this month's income and spending, add buttons |
-| Compact | Safe to spend today and the top goal |
+| Overview | Space name and balance, this month's income and spending, safe today, add buttons |
+| Compact | Safe to spend today, spent today, the top goal and what it still needs |
+| Spending graph | This month's spending against last month, six months of income and spending, top category |
 | Quick actions | Expense, income, purchase planner, split bill |
 
-Add them from your launcher or from **Settings > Widgets**. Options:
+The widgets use a dark, see-through style with round buttons. Add them from your launcher or from
+**Settings > Widgets**. The graph is removed while amounts are hidden. Options:
 
 - **Hide balance** and **Hide income and spending** mask amounts.
 - **Ask for screen lock** keeps amounts masked until you tap and unlock; they hide again after

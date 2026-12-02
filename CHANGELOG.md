@@ -28,7 +28,8 @@ Compared with 2.4. Version code 7.
 - Chat history and private chat.
 
 **Outside the app**
-- Three home screen widgets, with masking and screen-lock unlock.
+- Four home screen widgets (Overview, Compact, Spending graph, Quick actions) in a dark One UI style,
+  with masking and screen-lock unlock.
 - App icon shortcuts, a Quick Settings tile and a quick entry screen.
 
 **Appearance and settings**

@@ -78,6 +78,17 @@
                 android:resource="@xml/widget_overview" />
         </receiver>
         <receiver
+            android:name=".widget.AnalyticsReceiver"
+            android:exported="true"
+            android:label="@string/widget_analytics">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_analytics" />
+        </receiver>
+        <receiver
             android:name=".widget.CompactReceiver"
             android:exported="true"
             android:label="@string/widget_compact">
