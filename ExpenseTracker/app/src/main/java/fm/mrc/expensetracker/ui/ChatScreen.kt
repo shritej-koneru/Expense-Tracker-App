@@ -182,14 +182,13 @@ fun ChatScreen(
                 ) {
                     Column(Modifier.padding(14.dp)) {
                         Text(
-                            "Say what happened, for example: \"Paid 250 for lunch and 1,200 for the " +
-                                "electricity bill yesterday\". Entries are shown for you to review and edit before they are saved, and a saved batch can " +
-                                "be undone. Ask about your balance, budgets, goals or a purchase and the app works it out " +
-                                "on your phone; changes it suggests need your Confirm. What you type is sent to ${providerName ?: "your provider"}.",
+                            "Type what happened, such as \"Lunch 80, bus 30\", or ask about your money. " +
+                                "You check entries and changes before they are saved. When AI is needed, " +
+                                "what you type is sent to ${providerName ?: "your provider"}.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f).padding(end = 8.dp)) {
                                 Text("Private chat", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                                 Text(

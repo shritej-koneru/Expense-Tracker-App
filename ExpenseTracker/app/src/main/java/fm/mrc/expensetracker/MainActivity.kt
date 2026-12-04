@@ -700,7 +700,7 @@ private fun ExpenseTrackerScreen(
                 topBar = {
                     Column {
                         TopAppBar(
-                            title = { Text("Expense Tracker") },
+                            title = { Text(if (tab == Tab.HOME) "Expense Tracker" else tab.label) },
                             modifier = Modifier.componentBackground(
                                 StyledComponent.TOP_BAR,
                                 base = topBarColor
@@ -710,7 +710,7 @@ private fun ExpenseTrackerScreen(
                                 scrolledContainerColor = Color.Transparent
                             ),
                             actions = {
-                                IconButton(
+                                if (tab == Tab.HOME) IconButton(
                                     onClick = {
                                         tapHaptic()
                                         export.launch("expenses-${LocalDate.now()}.csv")

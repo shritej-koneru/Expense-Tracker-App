@@ -2,6 +2,7 @@
 
 package fm.mrc.expensetracker.ui
 
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
@@ -74,6 +75,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.border
+import fm.mrc.expensetracker.domain.BackgroundStyle
 import fm.mrc.expensetracker.data.Transaction
 import fm.mrc.expensetracker.data.Transfer
 import fm.mrc.expensetracker.domain.ALL_SPACES
@@ -534,47 +536,43 @@ private fun DeleteDialog(transaction: Transaction, onConfirm: () -> Unit, onDism
 /** All-time figures: the balance first and largest, then everything earned and spent. */
 @Composable
 private fun TotalsCard(totals: Totals, spaces: SpacesUi) {
-    val shape = cardShape(24.dp)
+    val shape = cardShape(28.dp)
     val space = spaces.current
     val balance = spaces.balance
+    val ink = MaterialTheme.colorScheme.onPrimaryContainer
     Card(
         modifier = Modifier
             .fillMaxWidth()
             .tutorialTarget(TutorialTargets.HOME_SUMMARY)
             .componentBackground(StyledComponent.SUMMARY, shape),
         shape = shape,
-        border = space?.let { BorderStroke(2.dp, spaceColor(it)) },
-        colors = CardDefaults.cardColors(
-            containerColor = Color.Transparent,
-            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-        )
+        colors = CardDefaults.cardColors(containerColor = Color.Transparent, contentColor = ink)
     ) {
-        Column(
-            Modifier.fillMaxWidth().padding((LocalCustomization.current.layout.density.pad + 2).dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Text(
-                if (space == null) "All Spaces combined balance" else "${space.name} balance",
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onPrimaryContainer
-            )
+        val pad = (LocalCustomization.current.layout.density.pad + 6).dp
+        Column(Modifier.fillMaxWidth().padding(start = pad, end = 8.dp, top = 8.dp, bottom = pad)) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                // The Space keeps its colour as a dot rather than a border round the whole card.
+                space?.let {
+                    Box(Modifier.size(10.dp).clip(CircleShape).background(spaceColor(it)))
+                    Spacer(Modifier.width(8.dp))
+                }
+                Text(
+                    if (space == null) "All Spaces balance" else "${space.name} balance",
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.weight(1f)
+                )
+                SpaceMenu(spaces)
+            }
             AnimatedMoneyText(
                 amountMinor = balance,
                 style = MaterialTheme.typography.displaySmall,
-                fontWeight = FontWeight.Bold,
-                color = if (balance >= 0) {
-                    MaterialTheme.colorScheme.onPrimaryContainer
-                } else {
-                    expenseColor()
-                }
+                color = if (balance >= 0) ink else expenseColor()
             )
-            goalText(space, balance)?.let {
-                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
-            }
+            goalText(space, balance)?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
             Spacer(Modifier.height(16.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                TotalTile("Total income", totals.income, incomeColor(), Modifier.weight(1f))
-                TotalTile("Total spent", totals.expense, expenseColor(), Modifier.weight(1f))
+            Row(Modifier.padding(end = pad - 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                TotalTile("Total income", totals.income, incomeColor(), Modifier.weight(1f), background = Color.Transparent, inset = 0)
+                TotalTile("Total spent", totals.expense, expenseColor(), Modifier.weight(1f), background = Color.Transparent, inset = 0)
             }
         }
     }
@@ -587,14 +585,20 @@ private fun TotalTile(
     color: Color,
     modifier: Modifier,
     small: Boolean = false,
-    background: Color = MaterialTheme.colorScheme.surface
+    background: Color = MaterialTheme.colorScheme.surface,
+    inset: Int? = null
 ) {
+    // Red and green are hard to read straight on a gradient or picture, so those keep a tile.
+    val bare = inset == 0 &&
+        LocalCustomization.current.theme.style(StyledComponent.SUMMARY).background == BackgroundStyle.SOLID
+    val tiled = inset == 0 && !bare
     Surface(
         modifier = modifier,
-        shape = cardShape(if (small) 14.dp else 16.dp),
-        color = background
+        // No inset means no tile: a rounded shape would clip the first letters.
+        shape = if (bare) androidx.compose.ui.graphics.RectangleShape else cardShape(if (small) 14.dp else 16.dp),
+        color = if (tiled) MaterialTheme.colorScheme.surfaceContainerLow else background
     ) {
-        Column(Modifier.padding(if (small) 10.dp else 12.dp)) {
+        Column(Modifier.padding((inset?.takeUnless { tiled } ?: if (small) 10 else 12).dp)) {
             Text(
                 label,
                 style = if (small) MaterialTheme.typography.labelSmall
@@ -668,31 +672,7 @@ private fun SummaryCard(inMonth: List<Transaction>, variant: Int) {
                 }
             }
             else -> Column(Modifier.padding(pad)) {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        title,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    StatusPill(
-                        text = if (isPositive) "On track" else "Over",
-                        containerColor = if (isPositive) {
-                            MaterialTheme.colorScheme.primaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.errorContainer
-                        },
-                        contentColor = if (isPositive) {
-                            MaterialTheme.colorScheme.onPrimaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.onErrorContainer
-                        },
-                        modifier = if (!isPositive) Modifier.alertPulse() else Modifier
-                    )
-                }
+                Text(title, style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.height(6.dp))
                 AnimatedMoneyText(
                     amountMinor = totals.net,
@@ -716,11 +696,11 @@ private fun SummaryCard(inMonth: List<Transaction>, variant: Int) {
                 ) {
                     TotalTile(
                         "Income", totals.income, incomeColor(), Modifier.weight(1f), small = true,
-                        background = MaterialTheme.colorScheme.surfaceContainer
+                        background = Color.Transparent, inset = 0
                     )
                     TotalTile(
                         "Spent", totals.expense, expenseColor(), Modifier.weight(1f), small = true,
-                        background = MaterialTheme.colorScheme.surfaceContainer
+                        background = Color.Transparent, inset = 0
                     )
                 }
             }
@@ -882,16 +862,9 @@ private fun TransactionRow(
     val time = transaction.localDateTime()
         .format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT))
     val note = transaction.description.ifBlank { null }
-    val badgeBg = if (transaction.isIncome) {
-        incomeColor().copy(alpha = 0.14f)
-    } else {
-        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
-    }
-    val badgeFg = if (transaction.isIncome) {
-        incomeColor()
-    } else {
-        MaterialTheme.colorScheme.primary
-    }
+    // The same colour the category has in the charts, so the list and Insights read together.
+    val badgeFg = categoryColor(transaction.category, transaction.isIncome)
+    val badgeBg = badgeFg.copy(alpha = 0.18f)
     val initial = transaction.category.firstOrNull()?.uppercaseChar()?.toString() ?: "•"
 
     // 12 dp at the balanced spacing.

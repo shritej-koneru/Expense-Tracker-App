@@ -81,13 +81,6 @@ fun InsightsScreen(
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy((LocalCustomization.current.layout.density.gap + 2).dp)
     ) {
-        insightsCard()
-        SectionCard("Money Wrapped and reports") {
-            Text("Monthly and yearly summaries, a spending heatmap, and sharing as image, PDF or CSV.")
-            androidx.compose.material3.Button(onClick = onOpenReports, modifier = Modifier.fillMaxWidth()) {
-                Text("Open reports")
-            }
-        }
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
             listOf(false to "By month", true to "All time").forEachIndexed { index, (value, label) ->
                 SegmentedButton(
@@ -113,6 +106,9 @@ fun InsightsScreen(
         }
 
         OverviewCard(totals)
+        androidx.compose.material3.OutlinedButton(onClick = onOpenReports, modifier = Modifier.fillMaxWidth()) {
+            Text("Reports and Money Wrapped")
+        }
 
         SectionCard("Spending by category", component = StyledComponent.CHARTS) {
             val data = rows.byCategory(isIncome = false)
@@ -180,6 +176,7 @@ fun InsightsScreen(
         }
         CushionCard(all, today)
         if (!allTime) TaxCard(all, month, taxPercent, onTaxPercentChange)
+        insightsCard()
     }
 }
 

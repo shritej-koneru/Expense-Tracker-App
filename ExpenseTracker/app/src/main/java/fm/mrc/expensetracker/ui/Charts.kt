@@ -88,7 +88,7 @@ private val SLOTS_DARK = listOf(
 
 /** A category keeps its colour whatever its size or the period shown. "Other" is grey. */
 @Composable
-private fun categoryColor(category: String, isIncome: Boolean): Color {
+internal fun categoryColor(category: String, isIncome: Boolean): Color {
     val slot = if (isIncome) {
         // Salary, Freelance, Investment
         listOf(0, 2, 6).getOrNull(INCOME_CATEGORIES.indexOf(category))

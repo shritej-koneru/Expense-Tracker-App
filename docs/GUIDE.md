@@ -33,7 +33,8 @@ All amounts are in Indian rupees and are stored as whole paise, so there are no 
 | Budgets | Monthly limits per category |
 | Tools | Goals, loans, projects, purchase planner, recurring, client payments, backup |
 
-The gear at the top opens Settings. The share icon next to it exports every transaction as CSV.
+The top bar names the tab you are on. The gear opens Settings. On Home, the share icon next to it
+exports every transaction as CSV.
 
 A tour starts on first launch. It begins with a page about permissions and privacy, then walks
 over the real screens. Replay it from **Settings > General > Revisit tutorial**.
@@ -58,9 +59,10 @@ If you pick a project (see [Projects and clients](#projects-and-clients)), the e
 
 ## Home
 
-From the top: Space chips, total balance with total income and spent, an alert card, reminders for
+From the top: Space chips, the balance card with total income and spent, an alert card, reminders for
 recurring payments that are due, the month selector, what is left this month, over-budget warnings,
-then history grouped by day. Search looks through notes and categories across all months, and can
+then history grouped by day. The round badge on each entry has the colour its category has in the
+charts. Search looks through notes and categories across all months, and can
 show only income or only expenses. Tap the month name to jump to any month and year.
 
 Reminders appear inside the app only. There are no phone notifications.
@@ -71,8 +73,9 @@ Spaces keep money apart, for example Personal and Business. Each has a name, col
 balance. Budgets, recurring payments, goals, loans, clients, projects and client payments belong
 to one Space.
 
-- **+ New** creates a Space; **Edit** changes the selected one.
-- **Transfer between Spaces** moves money. It changes both balances and is never counted as income
+- **+ New** creates a Space. To change one, select it and choose **Edit** from the three-dot menu on
+  the balance card.
+- **Transfer between Spaces**, in the same menu, moves money. It changes both balances and is never counted as income
   or spending.
 - **All Spaces** shows one combined view with a row per Space.
 
@@ -80,10 +83,14 @@ Records made before Spaces existed are in the first Space.
 
 ## Insights
 
+From the top: By month or All time, the savings overview, **Reports and Money Wrapped**, the charts,
+the planning cards, then smart insights and recommendations.
+
 - **Smart insights:** observations worked out on the phone, with no AI and no network. They cover
   budgets over or close to the limit, spending against the same days last month, income falls,
   bills due within a week, loans and client payments, project costs, goals and habits. Each needs
-  a minimum amount of data. Every card has **Open**, **Ask AI**, **Snooze** and **Dismiss**.
+  a minimum amount of data. Cards have **Open budgets** or **Open tools** where
+  that applies, and **Ask AI**. **Snooze** and **Dismiss** are in the three-dot menu.
 - **Recommended for you:** estimated savings from your own history: trimming a category, small
   purchases, or reviewing a subscription. **Track this** follows progress; it changes nothing else.
   **Not interested** asks why and adjusts later suggestions. **Personalize** sets the saving style
@@ -102,7 +109,7 @@ Records made before Spaces existed are in the first Space.
 
 ## Reports and Money Wrapped
 
-**Insights > Open reports.** Monthly or yearly: totals, savings rate, averages, biggest purchase,
+**Insights > Reports and Money Wrapped.** Monthly or yearly: totals, savings rate, averages, biggest purchase,
 purchases under ₹100, weekdays against weekends, change from the period before, top categories, a
 spending heatmap (tap a day), budgets, loan movements, projects and milestones.
 

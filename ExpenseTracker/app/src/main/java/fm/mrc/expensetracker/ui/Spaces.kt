@@ -2,6 +2,13 @@
 
 package fm.mrc.expensetracker.ui
 
+import androidx.compose.runtime.remember
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.Icons
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -100,12 +107,6 @@ fun SpaceBar(ui: SpacesUi) {
                 )
             }
             FilterChip(selected = false, onClick = ui.onNew, label = { Text("+ New") })
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            if (ui.spaces.size > 1) TextButton(onClick = ui.onTransfer) {
-                Text("Transfer between Spaces", color = transferColor())
-            }
-            ui.current?.let { TextButton(onClick = { ui.onEdit(it) }) { Text("Edit ${it.name}") } }
         }
     }
 }
@@ -326,4 +327,25 @@ fun TransferDialog(
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )
+}
+
+/** Transfer between Spaces and edit the one on screen. Nothing to show means no button. */
+@Composable
+fun SpaceMenu(ui: SpacesUi) {
+    val canTransfer = ui.spaces.size > 1
+    val space = ui.current
+    if (!canTransfer && space == null) return
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }) { Icon(Icons.Default.MoreVert, contentDescription = "Space actions") }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            if (canTransfer) DropdownMenuItem(
+                text = { Text("Transfer between Spaces") },
+                onClick = { open = false; ui.onTransfer() }
+            )
+            space?.let {
+                DropdownMenuItem(text = { Text("Edit ${it.name}") }, onClick = { open = false; ui.onEdit(it) })
+            }
+        }
+    }
 }

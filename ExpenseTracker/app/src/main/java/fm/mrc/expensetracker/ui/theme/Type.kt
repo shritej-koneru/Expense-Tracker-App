@@ -6,7 +6,8 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
-val Typography = Typography(
+private val base = Typography(
+    displaySmall = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 38.sp, lineHeight = 46.sp),
     headlineMedium = TextStyle(
         fontFamily = FontFamily.Default,
         fontWeight = FontWeight.Medium,
@@ -77,4 +78,19 @@ val Typography = Typography(
         lineHeight = 16.sp,
         letterSpacing = 0.4.sp
     )
+)
+
+private fun TextStyle.tabular() = copy(fontFeatureSettings = "tnum")
+
+/** The same type scale, with same-width digits so money lines up in columns. */
+val Typography = base.copy(
+    displaySmall = base.displaySmall.tabular(),
+    headlineMedium = base.headlineMedium.tabular(),
+    headlineSmall = base.headlineSmall.tabular(),
+    titleLarge = base.titleLarge.tabular(),
+    titleMedium = base.titleMedium.tabular(),
+    titleSmall = base.titleSmall.tabular(),
+    bodyLarge = base.bodyLarge.tabular(),
+    bodyMedium = base.bodyMedium.tabular(),
+    bodySmall = base.bodySmall.tabular()
 )
