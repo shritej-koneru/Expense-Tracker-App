@@ -1,5 +1,16 @@
 package fm.mrc.expensetracker.ui
 
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -48,8 +59,16 @@ fun InsightCard(
                     }
                 }
                 TextButton(onClick = { onAsk(insight.ask) }) { Text("Ask AI") }
-                TextButton(onClick = { onSnooze(insight.key) }) { Text("Snooze") }
-                TextButton(onClick = { onDismiss(insight.key) }) { Text("Dismiss") }
+                var more by remember { mutableStateOf(false) }
+                Box {
+                    IconButton(onClick = { more = true }) {
+                        Icon(Icons.Default.MoreVert, contentDescription = "Snooze or dismiss")
+                    }
+                    DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
+                        DropdownMenuItem(text = { Text("Snooze") }, onClick = { more = false; onSnooze(insight.key) })
+                        DropdownMenuItem(text = { Text("Dismiss") }, onClick = { more = false; onDismiss(insight.key) })
+                    }
+                }
             }
         }
     }

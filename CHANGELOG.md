@@ -70,6 +70,22 @@ Compared with 2.4. Version code 7.
 - No phone notifications and no sync between phones.
 - Android 8.0 or newer, and the same build, signing and upgrade steps.
 
+### Design update
+
+The 2.5 APK was later replaced with these design changes. The version number is still 2.5.
+
+- Home balance card is left-aligned with a larger figure; the Space colour is a dot, not a border.
+- Transfer and Edit Space moved into a three-dot menu on the balance card.
+- The "On track" and "Over" pill is gone from the month card, and its figures are no longer boxed.
+- Total income and spent keep a tile only on gradient, glass or picture cards, so they stay readable.
+- Amounts use equal-width digits, so figures line up.
+- Transaction badges use the category's chart colour.
+- The top bar names the current tab. CSV export from the top bar is on Home only.
+- On insight cards, Snooze and Dismiss are in a menu.
+- Insights shows figures and charts first and suggestions last. Reports and Money Wrapped is a button
+  under the overview.
+- Shorter introduction in Chat.
+
 ## 2.4
 
 - Visual analytics, a transaction details view and a redesigned Home.
