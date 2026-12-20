@@ -2,6 +2,9 @@
 
 package fm.mrc.expensetracker
 
+import fm.mrc.expensetracker.ui.UpdatePopup
+import androidx.lifecycle.lifecycleScope
+import android.content.Intent
 import android.content.Context
 import android.os.Bundle
 import androidx.activity.SystemBarStyle
@@ -102,6 +105,7 @@ import fm.mrc.expensetracker.ui.cardShape
 import fm.mrc.expensetracker.ui.componentBackground
 import fm.mrc.expensetracker.ui.componentBase
 import fm.mrc.expensetracker.ui.theme.isDarkTheme
+import fm.mrc.expensetracker.domain.brutal
 import fm.mrc.expensetracker.domain.ComponentStyle
 import fm.mrc.expensetracker.domain.NavStyle
 import fm.mrc.expensetracker.domain.StyledComponent
@@ -159,10 +163,28 @@ class MainActivity : ComponentActivity() {
     companion object {
         /** Opens the Tools tab, where the Purchase Planner and bill splitting are. */
         const val OPEN_TOOLS = "fm.mrc.expensetracker.OPEN_TOOLS"
+        const val OPEN_PLANNER = "fm.mrc.expensetracker.OPEN_PLANNER"
+        const val OPEN_SPLIT = "fm.mrc.expensetracker.OPEN_SPLIT"
+        /** The Space a widget was showing when it was tapped. */
+        const val EXTRA_SPACE = "space"
+    }
+
+    /** A widget or shortcut tap still to be acted on. */
+    private var request by mutableStateOf<Intent?>(null)
+
+    override fun onNewIntent(intent: Intent?) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        request = intent
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Only on a fresh start: a rotation must not repeat the tap or the update check.
+        if (savedInstanceState == null) {
+            request = intent
+            lifecycleScope.launch { Updates.check(applicationContext) }
+        }
         enableEdgeToEdge()
         setContent {
             val customizationViewModel: CustomizationViewModel = viewModel()
@@ -182,7 +204,8 @@ class MainActivity : ComponentActivity() {
                     Surface(Modifier.fillMaxSize()) {
                         ExpenseTrackerScreen(
                             customizationViewModel = customizationViewModel,
-                            startOnTools = intent?.action == OPEN_TOOLS
+                            request = request,
+                            onRequestHandled = { request = null }
                         )
                     }
                 }
@@ -309,7 +332,8 @@ private fun ExpenseTrackerScreen(
     viewModel: TransactionViewModel = viewModel(),
     aiViewModel: AiViewModel = viewModel(),
     customizationViewModel: CustomizationViewModel,
-    startOnTools: Boolean = false
+    request: Intent? = null,
+    onRequestHandled: () -> Unit = {}
 ) {
     val customization = LocalCustomization.current
     val context = LocalContext.current
@@ -378,7 +402,7 @@ private fun ExpenseTrackerScreen(
     val restoreCandidate by viewModel.restoreCandidate.collectAsStateWithLifecycle()
 
     var tab by rememberSaveable {
-        mutableStateOf(if (startOnTools) Tab.TOOLS else Tab.valueOf(customization.layout.start.name))
+        mutableStateOf(Tab.valueOf(customization.layout.start.name))
     }
     val openInsight: (fm.mrc.expensetracker.ai.InsightTarget) -> Unit = {
         when (it) {
@@ -408,6 +432,29 @@ private fun ExpenseTrackerScreen(
     val month = YearMonth.parse(monthText)
     val onMonthChange = { picked: YearMonth -> monthText = picked.toString() }
     val tapHaptic = rememberTapHaptic()
+
+    var openSplit by remember { mutableStateOf(false) }
+    var showPlanner by remember { mutableStateOf(false) }
+    LaunchedEffect(request) {
+        val tapped = request ?: return@LaunchedEffect
+        if (tapped.hasExtra(MainActivity.EXTRA_SPACE)) {
+            viewModel.select(tapped.getLongExtra(MainActivity.EXTRA_SPACE, ALL_SPACES))
+        }
+        val tools = tapped.action in listOf(MainActivity.OPEN_TOOLS, MainActivity.OPEN_PLANNER, MainActivity.OPEN_SPLIT)
+        if (tools) {
+            showSettings = false
+            showMemory = false
+            showHistory = false
+            showReports = false
+            editingId = NOT_EDITING
+            viewingId = NOT_EDITING
+            tab = Tab.TOOLS
+            openSplit = tapped.action == MainActivity.OPEN_SPLIT
+            showPlanner = tapped.action == MainActivity.OPEN_PLANNER
+        }
+        onRequestHandled()
+    }
+    if (tutorialStage == TutorialStage.OFF) UpdatePopup()
 
     // Sync the live app tab & scroll position with the current overlay tutorial step.
     LaunchedEffect(tutorialStage, overlayStepIndex) {
@@ -749,7 +796,8 @@ private fun ExpenseTrackerScreen(
                         val fabInteraction = remember { MutableInteractionSource() }
                         val fabShape = cardShape(16.dp)
                         // A see-through button would show its own shadow, so a styled one is flat.
-                        val styled = customization.theme.style(StyledComponent.FAB) != ComponentStyle()
+                        val styled = customization.theme.style(StyledComponent.FAB) != ComponentStyle() ||
+                            customization.theme.brutal
                         ExtendedFloatingActionButton(
                             onClick = {
                                 tapHaptic()
@@ -907,6 +955,8 @@ private fun ExpenseTrackerScreen(
                             content
                         )
                         Tab.TOOLS -> ToolsScreen(
+                            showPlanner = showPlanner,
+                            onPlannerShown = { showPlanner = false },
                             recurring = recurring,
                             pending = pending,
                             onSaveRecurring = if (inAll) { _ -> notify("Pick a Space to edit") }
@@ -934,6 +984,8 @@ private fun ExpenseTrackerScreen(
                                 onBlocked = { notify("Pick a Space to add a goal") }
                             ),
                             settlements = SettlementsUi(
+                                openSplit = openSplit,
+                                onSplitOpened = { openSplit = false },
                                 debts = debtList,
                                 repayments = repaymentList,
                                 canEdit = !inAll,

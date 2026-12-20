@@ -1,5 +1,6 @@
 package fm.mrc.expensetracker.ui.theme
 
+import androidx.compose.ui.unit.em
 import androidx.compose.material3.Typography
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -93,4 +94,19 @@ val Typography = base.copy(
     bodyLarge = base.bodyLarge.tabular(),
     bodyMedium = base.bodyMedium.tabular(),
     bodySmall = base.bodySmall.tabular()
+)
+
+// ponytail: the system font. Cabinet Grotesk and Satoshi go here once their files are added.
+private fun TextStyle.heavy() = copy(fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.02).em)
+private fun TextStyle.medium() = copy(fontWeight = FontWeight.Medium)
+
+val BrutalTypography = Typography.copy(
+    displaySmall = Typography.displaySmall.heavy(),
+    headlineMedium = Typography.headlineMedium.heavy(),
+    headlineSmall = Typography.headlineSmall.heavy(),
+    titleLarge = Typography.titleLarge.heavy(),
+    titleMedium = Typography.titleMedium.heavy(),
+    bodyLarge = Typography.bodyLarge.medium(),
+    bodyMedium = Typography.bodyMedium.medium(),
+    bodySmall = Typography.bodySmall.medium()
 )

@@ -39,6 +39,7 @@ import fm.mrc.expensetracker.domain.Customization
 import fm.mrc.expensetracker.domain.DEFAULT_CORNER
 import fm.mrc.expensetracker.domain.GradientDirection
 import fm.mrc.expensetracker.domain.StyledComponent
+import fm.mrc.expensetracker.domain.brutal
 import fm.mrc.expensetracker.viewmodel.backgroundFolder
 import java.io.File
 import kotlin.math.roundToInt
@@ -72,7 +73,11 @@ fun cardShape(base: Dp): RoundedCornerShape =
 
 /** The colour each part has before any styling. */
 @Composable
-fun componentBase(component: StyledComponent): Color = when (component) {
+fun componentBase(component: StyledComponent): Color = if (LocalCustomization.current.theme.brutal) {
+    // White parts on the yellow page, with a sage add button.
+    if (component == StyledComponent.FAB) MaterialTheme.colorScheme.secondaryContainer
+    else MaterialTheme.colorScheme.surfaceContainer
+} else when (component) {
     StyledComponent.SUMMARY, StyledComponent.FAB -> MaterialTheme.colorScheme.primaryContainer
     StyledComponent.ROWS, StyledComponent.CHARTS -> MaterialTheme.colorScheme.surfaceContainerLow
     StyledComponent.TOP_BAR -> MaterialTheme.colorScheme.surface
@@ -88,7 +93,8 @@ fun Modifier.componentBackground(
     base: Color = componentBase(component),
     defaultBorder: BorderStroke? = null
 ): Modifier {
-    val style = LocalCustomization.current.theme.style(component)
+    val theme = LocalCustomization.current.theme
+    val style = theme.style(component)
     val chosen = style.accent?.let { Color(it) }
     val accent = chosen ?: MaterialTheme.colorScheme.primary
     val end = (style.accent2 ?: LocalCustomization.current.theme.gradientEnd)?.let { Color(it) }
@@ -100,9 +106,10 @@ fun Modifier.componentBackground(
             if (style.border > 0f) BorderStroke(style.border.dp, chosen ?: outline) else null
         chosen != null -> BorderStroke(1.dp, chosen.copy(alpha = 0.7f))
         style.background == BackgroundStyle.GLASS -> BorderStroke(1.dp, outline)
-        else -> defaultBorder
+        else -> theme.edge ?: defaultBorder
     }
-    return clip(shape)
+    val lifted = theme.brutal && shape != RectangleShape
+    return (if (lifted) hardShadow(shape) else this).clip(shape)
         .drawBehind { drawComponent(style, base, accent, end, chosen != null, image) }
         .then(if (border != null) Modifier.border(border, shape) else Modifier)
 }

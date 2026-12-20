@@ -106,7 +106,7 @@ fun InsightsScreen(
         }
 
         OverviewCard(totals)
-        androidx.compose.material3.OutlinedButton(onClick = onOpenReports, modifier = Modifier.fillMaxWidth()) {
+        OutlinedButton(onClick = onOpenReports, modifier = Modifier.fillMaxWidth()) {
             Text("Reports and Money Wrapped")
         }
 

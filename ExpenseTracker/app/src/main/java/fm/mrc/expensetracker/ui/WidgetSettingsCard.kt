@@ -9,14 +9,12 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -24,12 +22,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import fm.mrc.expensetracker.ExpenseTrackerApp
-import fm.mrc.expensetracker.data.Space
-import fm.mrc.expensetracker.domain.ALL_SPACES
 import fm.mrc.expensetracker.widget.WidgetSettings
 import fm.mrc.expensetracker.widget.refreshWidgets
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
 
@@ -42,10 +36,6 @@ fun WidgetSettingsCard() {
     var hideBalance by remember { mutableStateOf(settings.hideBalance) }
     var hideFlows by remember { mutableStateOf(settings.hideFlows) }
     var requireAuth by remember { mutableStateOf(settings.requireAuth) }
-    var space by remember { mutableStateOf(settings.space) }
-    val spaces by produceState(emptyList<Space>()) {
-        value = (context.applicationContext as ExpenseTrackerApp).database.transactionDao().getSpaces().first()
-    }
 
     fun changed(apply: () -> Unit) {
         apply()
@@ -62,6 +52,8 @@ fun WidgetSettingsCard() {
             Switch(checked = checked, onCheckedChange = onChange)
         }
     }
+
+    PlacedWidgets(settings) { changed {} }
 
     SectionCard("Home screen widgets") {
         Text(
@@ -94,26 +86,6 @@ fun WidgetSettingsCard() {
                         android.widget.Toast.makeText(context, "Add it from your launcher's widget picker", android.widget.Toast.LENGTH_LONG).show()
                     }
                 }) { Text(name) }
-            }
-        }
-        Text("Space shown", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            FilterChip(
-                selected = space == WidgetSettings.FOLLOW_APP,
-                onClick = { changed { space = WidgetSettings.FOLLOW_APP; settings.space = space } },
-                label = { Text("Same as app") }
-            )
-            if (spaces.size > 1) FilterChip(
-                selected = space == ALL_SPACES,
-                onClick = { changed { space = ALL_SPACES; settings.space = space } },
-                label = { Text("All Spaces") }
-            )
-            spaces.forEach { s ->
-                FilterChip(
-                    selected = space == s.id,
-                    onClick = { changed { space = s.id; settings.space = space } },
-                    label = { Text(s.name) }
-                )
             }
         }
     }

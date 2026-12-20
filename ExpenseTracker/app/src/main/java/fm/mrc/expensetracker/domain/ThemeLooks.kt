@@ -86,5 +86,9 @@ val THEME_LOOKS: List<ThemeLook> = listOf(
     ThemeLook(
         "Paper", "Quiet, flat and sharp", false, null,
         ThemeConfig(dynamicColor = false, preset = ThemePreset.SLATE, corner = 10f)
+    ),
+    ThemeLook(
+        "Neo Brutalism", "Yellow, black edges and hard shadows", false, AppearanceMode.LIGHT,
+        ThemeConfig(mode = AppearanceMode.LIGHT, dynamicColor = false, preset = ThemePreset.NEO, corner = 8f)
     )
 )

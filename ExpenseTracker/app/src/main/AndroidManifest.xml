@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Internet is only used for the optional AI features, once the user adds a key.
+    <!-- Internet is used to look for a newer release on GitHub, and for the optional AI
+         features once the user adds a key.
          Exports and backups use the system file picker and need no permission. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Hides widget amounts again exactly 30 seconds after an unlock. Without it the hiding may run late. -->
@@ -21,6 +22,7 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:launchMode="singleTop"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

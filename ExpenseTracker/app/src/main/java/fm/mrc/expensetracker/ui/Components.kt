@@ -46,7 +46,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material3.Card
 import androidx.compose.material3.CardColors
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DatePicker
@@ -236,7 +235,7 @@ fun MonthSelector(month: YearMonth, onChange: (YearMonth) -> Unit, plain: Boolea
         modifier = Modifier.fillMaxWidth(),
         shape = cardShape(16.dp),
         color = if (plain) Color.Transparent else MaterialTheme.colorScheme.surfaceContainer,
-        border = null
+        border = if (plain) null else LocalCustomization.current.theme.edge
     ) {
         Row(
             modifier = Modifier

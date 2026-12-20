@@ -15,7 +15,7 @@ class SettingEntry(val title: String, val page: SettingsPage, val words: String 
 val SETTING_INDEX = listOf(
     SettingEntry("Theme and appearance", SettingsPage.APPEARANCE, "colour color preset wallpaper dark light theme"),
     SettingEntry("Card corners", SettingsPage.APPEARANCE, "round radius shape"),
-    SettingEntry("Ready-made looks", SettingsPage.APPEARANCE, "themes prebuilt aurora sunset lagoon neon midnight glass paper"),
+    SettingEntry("Ready-made looks", SettingsPage.APPEARANCE, "themes prebuilt aurora sunset lagoon neon midnight glass paper neo brutalism"),
     SettingEntry("Gradient colours", SettingsPage.APPEARANCE, "gradient direction strength blend fade end colour"),
     SettingEntry("App background", SettingsPage.APPEARANCE, "gradient plain wallpaper backdrop"),
     SettingEntry("Pure black in dark mode", SettingsPage.APPEARANCE, "amoled oled black battery"),
@@ -34,7 +34,7 @@ val SETTING_INDEX = listOf(
     SettingEntry("Hide income and spending", SettingsPage.WIDGETS, "mask widget amount flows"),
     SettingEntry("Ask for screen lock", SettingsPage.WIDGETS, "unlock pin fingerprint widget authenticate"),
     SettingEntry("Add a widget to the home screen", SettingsPage.WIDGETS, "pin overview compact actions"),
-    SettingEntry("Widget space", SettingsPage.WIDGETS, "same as app all spaces"),
+    SettingEntry("Edit your widgets", SettingsPage.WIDGETS, "space content type overview compact graph actions switch with the app all spaces"),
     SettingEntry("Swipe to copy or delete", SettingsPage.GENERAL, "gesture transactions micro actions"),
     SettingEntry("Revisit tutorial", SettingsPage.GENERAL, "walkthrough help permissions onboarding")
 )

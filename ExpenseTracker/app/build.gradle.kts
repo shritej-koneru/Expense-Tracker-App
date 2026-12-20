@@ -13,8 +13,8 @@ android {
         // 26 (Android 8.0) provides java.time without extra libraries.
         minSdk = 26
         targetSdk = 34
-        versionCode = 7
-        versionName = "2.5"
+        versionCode = 8
+        versionName = "2.6"
 
         vectorDrawables {
             useSupportLibrary = true

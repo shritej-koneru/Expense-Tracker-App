@@ -1,5 +1,10 @@
 package fm.mrc.expensetracker.widget
 
+import androidx.glance.appwidget.SizeMode
+import androidx.glance.LocalSize
+import androidx.glance.LocalContext
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.CompositionLocalProvider
 import android.app.AlarmManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
@@ -8,6 +13,7 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.net.Uri
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -71,15 +77,17 @@ import java.util.Locale
 
 private const val MASK = "••••"
 
-// Smoke panels with round colour buttons: always dark and see-through, whatever the phone theme, so the colours are fixed.
-private val INK = ColorProvider(Color(0xFFF5F7FA))
-private val MIST = ColorProvider(Color(0xFFB4BBC8))
-private val MINT = ColorProvider(Color(0xFF6EE7B7))
-private val ROSE = ColorProvider(Color(0xFFFDA4AF))
-private val TRACK = ColorProvider(Color(0x33FFFFFF))
+/** The app's theme, for everything one widget draws. */
+private val Theme = compositionLocalOf<WidgetPalette> { error("No widget theme") }
+
+private val INK @Composable get() = ColorProvider(Theme.current.ink)
+private val MIST @Composable get() = ColorProvider(Theme.current.ink.copy(alpha = 0.78f))
+private val MINT @Composable get() = ColorProvider(Theme.current.income)
+private val ROSE @Composable get() = ColorProvider(Theme.current.expense)
+private val TRACK @Composable get() = ColorProvider(Theme.current.ink.copy(alpha = 0.18f))
 
 /** What a widget draws: the numbers, and which of them are masked right now. */
-private class Shown(val stats: WidgetStats, val hideBalance: Boolean, val hideFlows: Boolean, val locked: Boolean) {
+private class Shown(val stats: WidgetStats, val space: Long, val hideBalance: Boolean, val hideFlows: Boolean, val locked: Boolean) {
     fun balance(value: Long) = if (hideBalance) MASK else formatMoney(value)
     fun flow(value: Long) = if (hideFlows) MASK else formatMoney(value)
 }
@@ -95,31 +103,50 @@ private val STAMP = longPreferencesKey("stamp")
  * widget's session alive for a while after a tap and would otherwise redraw the old numbers.
  */
 @Composable
-private fun rememberShown(context: Context): Shown? {
+private fun rememberShown(context: Context, widget: Int): Shown? {
     val stamp = currentState<Preferences>()[STAMP] ?: 0L
     var shown by remember { mutableStateOf<Shown?>(null) }
-    LaunchedEffect(stamp) { shown = load(context) }
+    LaunchedEffect(stamp) { shown = load(context, widget) }
     return shown
 }
 
-private suspend fun load(context: Context): Shown {
+private suspend fun load(context: Context, widget: Int): Shown {
     val settings = WidgetSettings(context)
     val dao = (context.applicationContext as ExpenseTrackerApp).database.transactionDao()
-    val app = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
-    val space = settings.space.takeIf { it != WidgetSettings.FOLLOW_APP } ?: app.getLong("space", 1L)
+    val spaces = dao.getSpaces().first()
+    val space = widgetSpace(context, widget, spaces.map { it.id })
     val stats = widgetStats(
-        space, dao.getSpaces().first(), dao.getAllTransactions().first(), dao.getTransfers().first(),
+        space, spaces, dao.getAllTransactions().first(), dao.getTransfers().first(),
         dao.getDebts().first(), dao.getRepayments().first(), dao.getGoals().first(), LocalDate.now()
     )
     val locked = settings.locked()
-    return Shown(stats, settings.hideBalance || locked, settings.hideFlows || locked, locked)
+    return Shown(stats, space, settings.hideBalance || locked, settings.hideFlows || locked, locked)
 }
 
-private fun quick(context: Context, action: String) =
-    actionStartActivity(Intent(context, QuickEntryActivity::class.java).setAction(action))
+private fun widgetSpace(context: Context, widget: Int, known: List<Long>): Long = WidgetSettings.resolve(
+    WidgetSettings(context).spaceFor(widget),
+    context.getSharedPreferences("settings", Context.MODE_PRIVATE).getLong("space", 1L),
+    known
+)
 
-private fun openApp(context: Context, action: String = Intent.ACTION_MAIN) =
-    actionStartActivity(Intent(context, MainActivity::class.java).setAction(action))
+// Each Space gets its own data address: Android treats intents differing only in extras as the
+// same one, and a button would then keep the Space it was first drawn with.
+private fun launch(context: Context, target: Class<*>, action: String, space: Long) = actionStartActivity(
+    Intent(context, target).setAction(action)
+        .setData(Uri.parse("expensetracker://widget/$space/$action"))
+        .putExtra(MainActivity.EXTRA_SPACE, space)
+        // Each quick entry tap starts clean, not on top of one left unfinished.
+        .addFlags(
+            if (target == QuickEntryActivity::class.java) Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+            else 0
+        )
+)
+
+private fun quick(context: Context, action: String, space: Long) =
+    launch(context, QuickEntryActivity::class.java, action, space)
+
+private fun openApp(context: Context, space: Long, action: String = Intent.ACTION_MAIN) =
+    launch(context, MainActivity::class.java, action, space)
 
 /** Tapping a masked widget asks for the phone's lock; amounts then show for a short while. */
 private fun unlock(context: Context) = actionStartActivity(Intent(context, UnlockActivity::class.java))
@@ -133,11 +160,20 @@ private fun Value(text: String, size: Int, color: ColorProvider = INK) =
 
 /** A round colour button with a white icon, the way One UI draws quick actions. */
 @Composable
-private fun Circle(circle: Int, icon: Int, description: String, action: Action, size: Int = 42) =
+private fun Circle(circle: Int, icon: Int, description: String, action: Action, size: Int = 42) {
+    val colour = when (circle) {
+        R.drawable.widget_circle_income -> 0xFF2BC48A
+        R.drawable.widget_circle_expense -> 0xFFF2617A
+        R.drawable.widget_circle_planner -> 0xFF4C8DF6
+        else -> 0xFF9B7BF2
+    }
+    val shape = if (!Theme.current.brutal) ImageProvider(circle)
+    else ImageProvider(box(LocalContext.current, size.toFloat(), size.toFloat(), Color(colour), size / 2f, true))
     Box(
-        GlanceModifier.size(size.dp).background(ImageProvider(circle)).clickable(action),
+        GlanceModifier.size(size.dp).background(shape).clickable(action),
         contentAlignment = Alignment.Center
     ) { Image(ImageProvider(icon), description, GlanceModifier.size((size / 2).dp)) }
+}
 
 /** A circle with its name under it; the whole tile is the touch target. */
 @Composable
@@ -152,48 +188,60 @@ private fun Shortcut(name: String, circle: Int, icon: Int, action: Action, modif
         Text(name, style = TextStyle(color = INK, fontSize = 12.sp, fontWeight = FontWeight.Medium), maxLines = 1)
     }
 
+/** The themed panel behind a widget, read again whenever the widget is refreshed. */
 @Composable
-private fun Frame(onClick: Action, padding: Int = 16, content: @Composable () -> Unit) =
-    Box(
-        GlanceModifier.fillMaxSize().background(ImageProvider(R.drawable.widget_smoke)).padding(padding.dp).clickable(onClick)
-    ) { content() }
+private fun Frame(onClick: Action, padding: Int = 16, content: @Composable () -> Unit) {
+    val context = LocalContext.current
+    val palette = loadPalette(context)
+    val size = LocalSize.current
+    val panel = box(
+        context, size.width.value, size.height.value, palette.panel, palette.corner,
+        palette.brutal, palette.panelEnd, dots = palette.brutal
+    )
+    CompositionLocalProvider(Theme provides palette) {
+        Box(GlanceModifier.fillMaxSize().clickable(onClick)) {
+            Image(ImageProvider(panel), null, GlanceModifier.fillMaxSize(), ContentScale.FillBounds)
+            Box(GlanceModifier.fillMaxSize().padding(padding.dp)) { content() }
+        }
+    }
+}
 
 /** Balance, this month's income and spending, and the two quick entry buttons. */
-class OverviewWidget : GlanceAppWidget() {
-    override val stateDefinition = PreferencesGlanceStateDefinition
-
-    override suspend fun provideGlance(context: Context, id: GlanceId) {
-        provideContent {
-            val d = rememberShown(context) ?: return@provideContent
-            Frame(if (d.locked) unlock(context) else openApp(context)) {
-                Column(GlanceModifier.fillMaxSize()) {
-                    Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Column(GlanceModifier.defaultWeight()) {
-                            Label(if (d.locked) "Tap to unlock" else "${d.stats.spaceName} balance")
-                            Value(d.balance(d.stats.balance), 28)
-                        }
-                        Circle(R.drawable.widget_circle_income, R.drawable.ic_widget_income, "Add income", quick(context, QuickEntryActivity.ADD_INCOME))
-                        Spacer(GlanceModifier.width(10.dp))
-                        Circle(R.drawable.widget_circle_expense, R.drawable.ic_widget_expense, "Add expense", quick(context, QuickEntryActivity.ADD_EXPENSE))
-                    }
-                    Spacer(GlanceModifier.defaultWeight())
-                    Row(
-                        GlanceModifier.fillMaxWidth().background(ImageProvider(R.drawable.widget_card))
-                            .padding(horizontal = 14.dp, vertical = 10.dp)
-                    ) {
-                        Column(GlanceModifier.defaultWeight()) {
-                            Label("Income")
-                            Value(short(d.flow(d.stats.income)), 15, MINT)
-                        }
-                        Column(GlanceModifier.defaultWeight()) {
-                            Label("Spent")
-                            Value(short(d.flow(d.stats.spent)), 15, ROSE)
-                        }
-                        Column(GlanceModifier.defaultWeight()) {
-                            Label("Safe today")
-                            Value(short(d.balance(d.stats.safeToday)), 15)
-                        }
-                    }
+@Composable
+private fun Overview(context: Context, d: Shown) {
+    Frame(if (d.locked) unlock(context) else openApp(context, d.space)) {
+        Column(GlanceModifier.fillMaxSize()) {
+            Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(GlanceModifier.defaultWeight()) {
+                    Label(if (d.locked) "Tap to unlock" else "${d.stats.spaceName} balance")
+                    Value(d.balance(d.stats.balance), 28)
+                }
+                Circle(R.drawable.widget_circle_income, R.drawable.ic_widget_income, "Add income", quick(context, QuickEntryActivity.ADD_INCOME, d.space))
+                Spacer(GlanceModifier.width(10.dp))
+                Circle(R.drawable.widget_circle_expense, R.drawable.ic_widget_expense, "Add expense", quick(context, QuickEntryActivity.ADD_EXPENSE, d.space))
+            }
+            Spacer(GlanceModifier.defaultWeight())
+            Row(
+                GlanceModifier.fillMaxWidth().background(
+                    ImageProvider(
+                        box(
+                            context, LocalSize.current.width.value - 32, 56f, Theme.current.card,
+                            Theme.current.corner * 0.7f, Theme.current.brutal
+                        )
+                    )
+                ).padding(horizontal = 14.dp, vertical = 10.dp)
+            ) {
+                Column(GlanceModifier.defaultWeight()) {
+                    Label("Income")
+                    Value(short(d.flow(d.stats.income)), 15, MINT)
+                }
+                Column(GlanceModifier.defaultWeight()) {
+                    Label("Spent")
+                    Value(short(d.flow(d.stats.spent)), 15, ROSE)
+                }
+                Column(GlanceModifier.defaultWeight()) {
+                    Label("Safe today")
+                    Value(short(d.balance(d.stats.safeToday)), 15)
                 }
             }
         }
@@ -201,35 +249,29 @@ class OverviewWidget : GlanceAppWidget() {
 }
 
 /** Safe-to-spend today and progress on the first active goal. */
-class CompactWidget : GlanceAppWidget() {
-    override val stateDefinition = PreferencesGlanceStateDefinition
-
-    override suspend fun provideGlance(context: Context, id: GlanceId) {
-        provideContent {
-            val d = rememberShown(context) ?: return@provideContent
-            Frame(if (d.locked) unlock(context) else openApp(context)) {
-                Column(GlanceModifier.fillMaxSize()) {
-                    Label(if (d.locked) "Tap to unlock" else "Safe to spend today")
-                    Value(d.balance(d.stats.safeToday), 26)
-                    Label("Spent today ${short(d.flow(d.stats.spentToday))}")
-                    Spacer(GlanceModifier.defaultWeight())
-                    Label(d.stats.goalName ?: "No active goal")
-                    if (d.stats.goalName != null) {
-                        Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Value(if (d.hideBalance) MASK else "${d.stats.goalPercent}%", 16, MINT)
-                            Spacer(GlanceModifier.width(6.dp))
-                            Label("${short(d.balance(d.stats.goalLeft))} to go")
-                        }
-                        Spacer(GlanceModifier.height(4.dp))
-                        LinearProgressIndicator(
-                            // An empty bar while masked, so the progress is not given away.
-                            progress = if (d.hideBalance) 0f else d.stats.goalPercent / 100f,
-                            modifier = GlanceModifier.fillMaxWidth().height(10.dp),
-                            color = MINT,
-                            backgroundColor = TRACK
-                        )
-                    }
+@Composable
+private fun Compact(context: Context, d: Shown) {
+    Frame(if (d.locked) unlock(context) else openApp(context, d.space)) {
+        Column(GlanceModifier.fillMaxSize()) {
+            Label(if (d.locked) "Tap to unlock" else "Safe to spend today")
+            Value(d.balance(d.stats.safeToday), 26)
+            Label("Spent today ${short(d.flow(d.stats.spentToday))}")
+            Spacer(GlanceModifier.defaultWeight())
+            Label(d.stats.goalName ?: "No active goal")
+            if (d.stats.goalName != null) {
+                Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Value(if (d.hideBalance) MASK else "${d.stats.goalPercent}%", 16, MINT)
+                    Spacer(GlanceModifier.width(6.dp))
+                    Label("${short(d.balance(d.stats.goalLeft))} to go")
                 }
+                Spacer(GlanceModifier.height(4.dp))
+                LinearProgressIndicator(
+                    // An empty bar while masked, so the progress is not given away.
+                    progress = if (d.hideBalance) 0f else d.stats.goalPercent / 100f,
+                    modifier = GlanceModifier.fillMaxWidth().height(10.dp),
+                    color = MINT,
+                    backgroundColor = TRACK
+                )
             }
         }
     }
@@ -273,47 +315,41 @@ private fun comparison(stats: WidgetStats): String {
 }
 
 /** This month's spending, a six month graph of income and spending, and the top category. */
-class AnalyticsWidget : GlanceAppWidget() {
-    override val stateDefinition = PreferencesGlanceStateDefinition
-
-    override suspend fun provideGlance(context: Context, id: GlanceId) {
-        provideContent {
-            val d = rememberShown(context) ?: return@provideContent
-            Frame(if (d.locked) unlock(context) else openApp(context)) {
-                Column(GlanceModifier.fillMaxSize()) {
-                    Label(if (d.locked) "Tap to unlock" else "${d.stats.spaceName} · spent this month")
-                    Value(d.flow(d.stats.spent), 26)
-                    // The graph would give the amounts away, so it goes when they are hidden.
-                    if (d.hideFlows) {
-                        Spacer(GlanceModifier.defaultWeight())
-                        Label("Graph hidden with your amounts")
-                        Spacer(GlanceModifier.defaultWeight())
-                    } else {
-                        Label(comparison(d.stats))
-                        Spacer(GlanceModifier.height(8.dp))
-                        Image(
-                            ImageProvider(chart(d.stats.months)),
-                            contentDescription = "Income and spending for the last six months",
-                            modifier = GlanceModifier.fillMaxWidth().defaultWeight(),
-                            contentScale = ContentScale.FillBounds
+@Composable
+private fun Graph(context: Context, d: Shown) {
+    Frame(if (d.locked) unlock(context) else openApp(context, d.space)) {
+        Column(GlanceModifier.fillMaxSize()) {
+            Label(if (d.locked) "Tap to unlock" else "${d.stats.spaceName} · spent this month")
+            Value(d.flow(d.stats.spent), 26)
+            // The graph would give the amounts away, so it goes when they are hidden.
+            if (d.hideFlows) {
+                Spacer(GlanceModifier.defaultWeight())
+                Label("Graph hidden with your amounts")
+                Spacer(GlanceModifier.defaultWeight())
+            } else {
+                Label(comparison(d.stats))
+                Spacer(GlanceModifier.height(8.dp))
+                Image(
+                    ImageProvider(chart(d.stats.months)),
+                    contentDescription = "Income and spending for the last six months",
+                    modifier = GlanceModifier.fillMaxWidth().defaultWeight(),
+                    contentScale = ContentScale.FillBounds
+                )
+                Row(GlanceModifier.fillMaxWidth()) {
+                    d.stats.months.forEach {
+                        Text(
+                            it.month.month.getDisplayName(DateStyle.SHORT, Locale.ENGLISH),
+                            style = TextStyle(color = MIST, fontSize = 11.sp, textAlign = TextAlign.Center),
+                            modifier = GlanceModifier.defaultWeight()
                         )
-                        Row(GlanceModifier.fillMaxWidth()) {
-                            d.stats.months.forEach {
-                                Text(
-                                    it.month.month.getDisplayName(DateStyle.SHORT, Locale.ENGLISH),
-                                    style = TextStyle(color = MIST, fontSize = 11.sp, textAlign = TextAlign.Center),
-                                    modifier = GlanceModifier.defaultWeight()
-                                )
-                            }
-                        }
-                        Spacer(GlanceModifier.height(6.dp))
-                        Row(GlanceModifier.fillMaxWidth()) {
-                            Text("● Income  ", style = TextStyle(color = MINT, fontSize = 11.sp))
-                            Text("● Spent", style = TextStyle(color = ROSE, fontSize = 11.sp))
-                            Spacer(GlanceModifier.defaultWeight())
-                            d.stats.topCategory?.let { (name, total) -> Label("Top: $name ${short(formatMoney(total))}") }
-                        }
                     }
+                }
+                Spacer(GlanceModifier.height(6.dp))
+                Row(GlanceModifier.fillMaxWidth()) {
+                    Text("● Income  ", style = TextStyle(color = MINT, fontSize = 11.sp))
+                    Text("● Spent", style = TextStyle(color = ROSE, fontSize = 11.sp))
+                    Spacer(GlanceModifier.defaultWeight())
+                    d.stats.topCategory?.let { (name, total) -> Label("Top: $name ${short(formatMoney(total))}") }
                 }
             }
         }
@@ -321,47 +357,64 @@ class AnalyticsWidget : GlanceAppWidget() {
 }
 
 /** Four shortcuts. It shows no money, so it never needs masking. */
-class ActionsWidget : GlanceAppWidget() {
-    override suspend fun provideGlance(context: Context, id: GlanceId) {
-        provideContent {
-            Frame(openApp(context), padding = 10) {
-                Column(GlanceModifier.fillMaxSize()) {
-                    Row(GlanceModifier.fillMaxWidth().defaultWeight()) {
-                        val half = GlanceModifier.defaultWeight().fillMaxHeight()
-                        Shortcut("Expense", R.drawable.widget_circle_expense, R.drawable.ic_widget_expense, quick(context, QuickEntryActivity.ADD_EXPENSE), half)
-                        Shortcut("Income", R.drawable.widget_circle_income, R.drawable.ic_widget_income, quick(context, QuickEntryActivity.ADD_INCOME), half)
-                    }
-                    Row(GlanceModifier.fillMaxWidth().defaultWeight()) {
-                        val half = GlanceModifier.defaultWeight().fillMaxHeight()
-                        Shortcut("Planner", R.drawable.widget_circle_planner, R.drawable.ic_widget_planner, openApp(context, MainActivity.OPEN_TOOLS), half)
-                        Shortcut("Split bill", R.drawable.widget_circle_split, R.drawable.ic_widget_split, openApp(context, MainActivity.OPEN_TOOLS), half)
-                    }
-                }
+@Composable
+private fun Actions(context: Context, d: Shown) {
+    Frame(openApp(context, d.space), padding = 10) {
+        Column(GlanceModifier.fillMaxSize()) {
+            Row(GlanceModifier.fillMaxWidth().defaultWeight()) {
+                val half = GlanceModifier.defaultWeight().fillMaxHeight()
+                Shortcut("Expense", R.drawable.widget_circle_expense, R.drawable.ic_widget_expense, quick(context, QuickEntryActivity.ADD_EXPENSE, d.space), half)
+                Shortcut("Income", R.drawable.widget_circle_income, R.drawable.ic_widget_income, quick(context, QuickEntryActivity.ADD_INCOME, d.space), half)
+            }
+            Row(GlanceModifier.fillMaxWidth().defaultWeight()) {
+                val half = GlanceModifier.defaultWeight().fillMaxHeight()
+                Shortcut("Planner", R.drawable.widget_circle_planner, R.drawable.ic_widget_planner, openApp(context, d.space, MainActivity.OPEN_PLANNER), half)
+                Shortcut("Split bill", R.drawable.widget_circle_split, R.drawable.ic_widget_split, openApp(context, d.space, MainActivity.OPEN_SPLIT), half)
             }
         }
     }
 }
 
-class AnalyticsReceiver : GlanceAppWidgetReceiver() {
-    override val glanceAppWidget = AnalyticsWidget()
+/** A placed widget. [own] is what it was added as, until another kind is chosen in Settings. */
+abstract class MoneyWidget(private val own: WidgetKind) : GlanceAppWidget() {
+    override val stateDefinition = PreferencesGlanceStateDefinition
+    override val sizeMode = SizeMode.Exact
+
+    override suspend fun provideGlance(context: Context, id: GlanceId) {
+        val widget = GlanceAppWidgetManager(context).getAppWidgetId(id)
+        provideContent {
+            val d = rememberShown(context, widget) ?: return@provideContent
+            when (WidgetSettings(context).kind(widget) ?: own) {
+                WidgetKind.OVERVIEW -> Overview(context, d)
+                WidgetKind.COMPACT -> Compact(context, d)
+                WidgetKind.GRAPH -> Graph(context, d)
+                WidgetKind.ACTIONS -> Actions(context, d)
+            }
+        }
+    }
 }
 
-class OverviewReceiver : GlanceAppWidgetReceiver() {
-    override val glanceAppWidget = OverviewWidget()
+class OverviewWidget : MoneyWidget(WidgetKind.OVERVIEW)
+class CompactWidget : MoneyWidget(WidgetKind.COMPACT)
+class AnalyticsWidget : MoneyWidget(WidgetKind.GRAPH)
+class ActionsWidget : MoneyWidget(WidgetKind.ACTIONS)
+
+abstract class MoneyReceiver(override val glanceAppWidget: GlanceAppWidget) : GlanceAppWidgetReceiver() {
+    override fun onDeleted(context: Context, appWidgetIds: IntArray) {
+        super.onDeleted(context, appWidgetIds)
+        appWidgetIds.forEach { WidgetSettings(context).forget(it) }
+    }
 }
 
-class CompactReceiver : GlanceAppWidgetReceiver() {
-    override val glanceAppWidget = CompactWidget()
-}
+class AnalyticsReceiver : MoneyReceiver(AnalyticsWidget())
+class OverviewReceiver : MoneyReceiver(OverviewWidget())
+class CompactReceiver : MoneyReceiver(CompactWidget())
+class ActionsReceiver : MoneyReceiver(ActionsWidget())
 
-class ActionsReceiver : GlanceAppWidgetReceiver() {
-    override val glanceAppWidget = ActionsWidget()
-}
-
-/** Redraws the widgets that show money. The actions widget shows none. */
+/** Redraws every widget, after the data or the theme changes. */
 suspend fun refreshWidgets(context: Context) {
     val manager = GlanceAppWidgetManager(context)
-    for (widget in listOf(OverviewWidget(), CompactWidget(), AnalyticsWidget())) {
+    for (widget in listOf(OverviewWidget(), CompactWidget(), AnalyticsWidget(), ActionsWidget())) {
         manager.getGlanceIds(widget.javaClass).forEach { id ->
             updateAppWidgetState(context, id) { it[STAMP] = System.nanoTime() }
             widget.update(context, id)

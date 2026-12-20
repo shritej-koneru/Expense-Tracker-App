@@ -24,6 +24,9 @@ import androidx.compose.ui.platform.LocalContext
 import fm.mrc.expensetracker.domain.AppearanceMode
 import fm.mrc.expensetracker.domain.ThemeConfig
 import fm.mrc.expensetracker.domain.ThemePreset
+import fm.mrc.expensetracker.domain.brutal
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.unit.dp
 
 private val DarkColorScheme = darkColorScheme(
     primary = Emerald80,
@@ -71,6 +74,7 @@ private val LightColorScheme = lightColorScheme(
 fun presetColors(preset: ThemePreset, dark: Boolean): ColorScheme {
     val base = if (dark) DarkColorScheme else LightColorScheme
     if (preset == ThemePreset.EMERALD) return base
+    if (preset == ThemePreset.NEO) return neoColors(base, dark)
     val seed = Color(preset.seed)
     val muted = lerp(seed, Color(0xFF666666), 0.55f)
     fun paper(amount: Float) =
@@ -114,6 +118,30 @@ fun presetColors(preset: ThemePreset, dark: Boolean): ColorScheme {
             surfaceContainerHigh = paper(0.1f)
         )
     }
+}
+
+private val NeoYellow = Color(0xFFFFE17C)
+private val NeoCharcoal = Color(0xFF171E19)
+private val NeoSage = Color(0xFFB7C6C2)
+
+/** Yellow pages with white cards by day, charcoal by night. */
+private fun neoColors(base: ColorScheme, dark: Boolean): ColorScheme {
+    val page = if (dark) NeoCharcoal else NeoYellow
+    val card = if (dark) Color(0xFF232C26) else Color.White
+    val ink = if (dark) Color.White else Color.Black
+    val strong = if (dark) NeoYellow else NeoCharcoal
+    val onStrong = if (dark) Color.Black else NeoYellow
+    return base.copy(
+        primary = strong, onPrimary = onStrong,
+        primaryContainer = if (dark) card else NeoSage, onPrimaryContainer = ink,
+        inversePrimary = if (dark) NeoCharcoal else NeoYellow, surfaceTint = card,
+        secondary = strong, onSecondary = onStrong,
+        secondaryContainer = if (dark) Color(0xFF3A4A42) else NeoSage, onSecondaryContainer = ink,
+        background = page, onBackground = ink,
+        surface = page, onSurface = ink, onSurfaceVariant = ink,
+        surfaceVariant = card, surfaceContainerLow = card, surfaceContainer = card,
+        surfaceContainerHigh = card, outline = Color.Black, outlineVariant = Color.Black
+    )
 }
 
 @Composable
@@ -163,17 +191,36 @@ fun ExpenseTrackerTheme(
         presetColors(config.preset, dark)
     }
     if (dark && config.amoled) colorScheme = amoledColors(colorScheme)
-    val colors = if (behindEverything) backdropColors(colorScheme, config) else null
+    val dots = behindEverything && config.brutal && !dark
+    val colors = when {
+        !behindEverything -> null
+        dots -> listOf(colorScheme.background, colorScheme.background)
+        else -> backdropColors(colorScheme, config)
+    }
     if (colors != null) colorScheme = colorScheme.copy(background = Color.Transparent, surface = Color.Transparent)
 
     val density = LocalDensity.current
     CompositionLocalProvider(
         LocalDensity provides Density(density.density, density.fontScale * config.textScale)
     ) {
-        MaterialTheme(colorScheme = colorScheme, typography = Typography) {
+        MaterialTheme(colorScheme = colorScheme, typography = if (config.brutal) BrutalTypography else Typography) {
             if (colors == null) content()
             else Box(
-                Modifier.fillMaxSize().drawBehind { drawRect(Brush.verticalGradient(colors)) }
+                Modifier.fillMaxSize().drawBehind {
+                    drawRect(Brush.verticalGradient(colors))
+                    if (dots) {
+                        val step = 32.dp.toPx()
+                        var y = step / 2
+                        while (y < size.height) {
+                            var x = step / 2
+                            while (x < size.width) {
+                                drawCircle(Color.Black.copy(alpha = 0.1f), 2.dp.toPx(), Offset(x, y))
+                                x += step
+                            }
+                            y += step
+                        }
+                    }
+                }
             ) { content() }
         }
     }

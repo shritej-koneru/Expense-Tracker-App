@@ -246,11 +246,14 @@ API keys are encrypted with the Android Keystore and left out of all backups.
 <td align="center" valign="top"><img src="docs/screenshots/quick-entry.png" width="200" alt="Quick entry"><br><sub>Quick entry</sub></td>
 </tr></table>
 
+Widgets follow the app's theme. In **Settings > Widgets**, each widget on your home screen can be
+set to any of the four kinds, and to one Space or the Space open in the app.
+
 ## Themes and layout
 
 ### Ready-made looks
 
-Nine looks, solid and gradient.
+Ten looks, solid and gradient, including Neo Brutalism.
 
 <table><tr>
 <td align="center" valign="top"><img src="docs/screenshots/look-emerald.png" width="200" alt="Emerald"><br><sub>Emerald</sub></td>
@@ -313,7 +316,8 @@ Bottom bar, floating pill or side rail, start screen, spacing and Home sections.
 
 ## Permissions
 
-- **Internet:** only for the optional AI features, after you add a key.
+- **Internet:** to check GitHub for a newer release when the app starts, and for the optional AI
+  features after you add a key.
 - **Exact alarms:** only to mask widget amounts again 30 seconds after an unlock.
 
 ## Testing the AI code against NVIDIA

@@ -1,5 +1,6 @@
 package fm.mrc.expensetracker.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -17,7 +18,6 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -64,7 +64,12 @@ fun InsightCard(
                     IconButton(onClick = { more = true }) {
                         Icon(Icons.Default.MoreVert, contentDescription = "Snooze or dismiss")
                     }
-                    DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
+                    DropdownMenu(
+                        expanded = more,
+                        onDismissRequest = { more = false },
+                        // Gradient looks make the surface see-through, so the menu needs its own fill.
+                        modifier = Modifier.background(MaterialTheme.colorScheme.surfaceContainer)
+                    ) {
                         DropdownMenuItem(text = { Text("Snooze") }, onClick = { more = false; onSnooze(insight.key) })
                         DropdownMenuItem(text = { Text("Dismiss") }, onClick = { more = false; onDismiss(insight.key) })
                     }

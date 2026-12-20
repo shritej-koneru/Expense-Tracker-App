@@ -1,5 +1,11 @@
 package fm.mrc.expensetracker.ui
 
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -13,10 +19,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -53,6 +57,7 @@ private const val NEW = 0L
 private fun dayText(day: LocalDate): String =
     day.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM))
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ToolsScreen(
     recurring: List<Recurring>,
@@ -71,7 +76,10 @@ fun ToolsScreen(
     settlements: SettlementsUi,
     projects: ProjectsUi,
     onBuy: (Long) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** Set by the Planner widget button, to scroll the planner into view. */
+    showPlanner: Boolean = false,
+    onPlannerShown: () -> Unit = {}
 ) {
     var recurringId by rememberSaveable { mutableStateOf(NONE) }
     var pendingId by rememberSaveable { mutableStateOf(NONE) }
@@ -93,10 +101,21 @@ fun ToolsScreen(
 
         ProjectsCard(projects)
 
-        PurchasePlanner(
-            balance, reservedForGoals(goals.goals),
-            owed(settlements.debts, settlements.repayments).payable, recurring, onBuy
-        )
+        val planner = remember { BringIntoViewRequester() }
+        LaunchedEffect(showPlanner) {
+            if (showPlanner) {
+                // Wait a frame, so the cards above have their height.
+                withFrameNanos { }
+                planner.bringIntoView()
+                onPlannerShown()
+            }
+        }
+        Box(Modifier.bringIntoViewRequester(planner)) {
+            PurchasePlanner(
+                balance, reservedForGoals(goals.goals),
+                owed(settlements.debts, settlements.repayments).payable, recurring, onBuy
+            )
+        }
 
         SectionCard("Recurring payments", modifier = Modifier.animateContentSize()) {
             if (recurring.isEmpty()) {

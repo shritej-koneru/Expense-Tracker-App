@@ -22,7 +22,8 @@ enum class ThemePreset(val label: String, val seed: Long) {
     SUNSET("Sunset", 0xFFC2410C),
     LAGOON("Lagoon", 0xFF006978),
     BERRY("Berry", 0xFFB0237A),
-    GOLD("Gold", 0xFF8A5A00)
+    GOLD("Gold", 0xFF8A5A00),
+    NEO("Neo", 0xFF171E19)
 }
 
 /** What sits behind the whole app. The gradients run from the theme colour to the gradient colour. */
@@ -98,6 +99,9 @@ data class ThemeConfig(
         else components + (component to style)
     )
 }
+
+/** Neo-Brutalism: its own colours, black edges and hard shadows. Wallpaper colours turn it off. */
+val ThemeConfig.brutal: Boolean get() = preset == ThemePreset.NEO && !dynamicColor
 
 enum class NavStyle(val label: String) { BOTTOM("Bottom bar"), PILL("Floating pill"), RAIL("Side rail") }
 

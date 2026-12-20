@@ -18,7 +18,7 @@ val Amber40 = Color(0xFF8C5319)
 val AmberContainerLight = Color(0xFFFFDFB8)
 val AmberContainerDark = Color(0xFF6B3C06)
 
-val TransferBlueLight = Color(0xFF1565C0)
+val TransferBlueLight = Color(0xFF1461B9)
 val TransferBlueDark = Color(0xFF90CAF9)
 
 fun transferColor(dark: Boolean): Color = if (dark) TransferBlueDark else TransferBlueLight
