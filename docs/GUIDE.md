@@ -1,6 +1,6 @@
 # Expense Tracker guide
 
-How every part of the app works, version 2.5. For pictures of each screen see the
+How every part of the app works, version 2.6. For pictures of each screen see the
 [README](../README.md). For what is new see the [changelog](../CHANGELOG.md).
 
 All amounts are in Indian rupees and are stored as whole paise, so there are no rounding errors.
@@ -242,14 +242,25 @@ behind loans are not sent.
 | Spending graph | This month's spending against last month, six months of income and spending, top category |
 | Quick actions | Expense, income, purchase planner, split bill |
 
-The widgets use a dark, see-through style with round buttons. Add them from your launcher or from
-**Settings > Widgets**. The graph is removed while amounts are hidden. Options:
+Widgets follow the app's theme. Add them from your launcher or from **Settings > Widgets**. The
+graph is removed while amounts are hidden.
+
+**Your widgets**, at the top of that page, lists each widget on your home screen. Tap one to choose:
+
+- **Shows:** any of the four kinds above, whatever it was added as. Resize it if content is cut off.
+- **Switch with the app:** shows the Space open in the app. Turn it off to keep one Space or All
+  Spaces on that widget.
+
+Add income and Add expense save to the Space the widget shows (All Spaces asks which). Tapping a
+widget opens the app on that Space; Planner and Split bill open the planner and the split form.
+
+A light or dark change made by the phone, or a new wallpaper, reaches widgets at their next update.
+Options for all widgets:
 
 - **Hide balance** and **Hide income and spending** mask amounts.
 - **Ask for screen lock** keeps amounts masked until you tap and unlock; they hide again after
   30 seconds. If Android does not allow exact alarms, hiding can run late. Without a screen lock
   on the phone there is nothing to unlock with.
-- **Space shown:** same as the app, All Spaces, or one Space.
 
 Also: long-press the app icon for Add expense, Add income, Split a bill and Purchase planner; add
 the **Add expense** Quick Settings tile from the quick settings editor. Quick entry opens a small
@@ -260,7 +271,7 @@ entry screen without opening the whole app.
 **Settings > Appearance.**
 
 - **Ready-made looks:** Emerald, Aurora, Sunset, Lagoon, Berry Blush, Neon Night, Midnight Gold,
-  Ocean Glass and Paper.
+  Ocean Glass, Paper and Neo Brutalism.
 - **Basic:** System, Light or Dark; wallpaper colours (Android 12 and newer, on by default); eleven
   colour presets; card corners; app background (Plain, Soft, Vibrant); gradient end colour.
 - **Advanced:** style summary cards, transaction rows, top bar, navigation bar, add button and
@@ -275,11 +286,16 @@ entry screen without opening the whole app.
 Five categories: Appearance, AI and privacy, AI providers, Widgets, General. The search box at the
 top finds a setting and opens its category.
 
+**About**, at the bottom, shows the version, checks for updates and links to the author on GitHub.
+The app also checks once when it starts and offers a newer release if there is one. **Update** opens
+the release page in your browser; download the APK there and install it over the app. The check
+asks GitHub for the latest release and sends nothing about you or your records.
+
 ## Data, privacy and backups
 
 - Records are stored only on your phone. Android cloud backup of the database is turned off.
-- Permissions: **Internet**, used only for AI after you add a key; **exact alarms**, used only to
-  mask widget amounts again after an unlock. Files are chosen with Android's own picker.
+- Permissions: **Internet**, used for the update check and for AI after you add a key; **exact
+  alarms**, used only to mask widget amounts again after an unlock. Files are chosen with Android's own picker.
 - **Save backup** (Tools) holds all records, Spaces, goals, loans, projects, budgets and the tax
   percentage. It is **not encrypted**. API keys, memories, chat history, themes, layout, pictures
   and widget settings are not in it.

@@ -39,15 +39,12 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
@@ -143,6 +140,7 @@ fun SettingsScreen(
                 onQuery = { query = it },
                 onOpen = { query = ""; page = it.name }
             )
+            if (page == null && query.isBlank()) AboutCard()
             if (on(SettingsPage.GENERAL)) SectionCard("App tutorial") {
                 Text(
                     "Need a refresher on permissions or how features work? Revisit the interactive walkthrough anytime.",

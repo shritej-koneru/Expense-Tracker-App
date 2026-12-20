@@ -1,5 +1,29 @@
 # Changelog
 
+## 2.6
+
+Compared with 2.5. Version code 8.
+
+### Added
+- Neo Brutalism ready-made look: black outlines, hard shadows and a dotted yellow page.
+- Widget editor in **Settings > Widgets**: for each widget on the home screen, choose what it shows
+  (Overview, Compact, Spending graph or Quick actions) and its Space, or let it switch with the app.
+- About section in Settings with the version, an update check and a link to the author on GitHub.
+- A message when the app starts if a newer release is on GitHub.
+
+### Changed
+- Widgets now use the app's theme.
+- Tapping a widget opens the app on the Space it shows. Planner and Split bill open the planner and
+  the split form.
+- The one Space choice for all widgets is replaced by a choice per widget.
+
+### Fixed
+- Add income and Add expense on a widget saved to the first Space instead of the Space shown.
+- Menus were see-through on gradient looks.
+
+### Not changed
+- Your records, the database, backups and CSV export.
+
 ## 2.5
 
 Compared with 2.4. Version code 7.

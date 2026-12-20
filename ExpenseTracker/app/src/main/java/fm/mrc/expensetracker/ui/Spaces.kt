@@ -338,7 +338,12 @@ fun SpaceMenu(ui: SpacesUi) {
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { open = true }) { Icon(Icons.Default.MoreVert, contentDescription = "Space actions") }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        DropdownMenu(
+                        expanded = open,
+                        onDismissRequest = { open = false },
+                        // Gradient looks make the surface see-through, so the menu needs its own fill.
+                        modifier = Modifier.background(MaterialTheme.colorScheme.surfaceContainer)
+                    ) {
             if (canTransfer) DropdownMenuItem(
                 text = { Text("Transfer between Spaces") },
                 onClick = { open = false; ui.onTransfer() }

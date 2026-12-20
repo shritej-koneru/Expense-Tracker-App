@@ -14,19 +14,18 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -66,7 +65,10 @@ class SettlementsUi(
     val onRepay: (Debt, Long) -> Unit,
     val onDelete: (Debt) -> Unit,
     val onSplit: (Transaction, List<Debt>) -> Unit,
-    val onBlocked: () -> Unit
+    val onBlocked: () -> Unit,
+    /** Set by the Split bill widget button, to open the form at once. */
+    val openSplit: Boolean = false,
+    val onSplitOpened: () -> Unit = {}
 )
 
 private val dateFormat = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
@@ -85,6 +87,12 @@ fun SettlementsCard(ui: SettlementsUi) {
         compareBy<Debt> { it.outstanding(ui.repayments) == 0L }.thenBy { it.person.lowercase() }.thenBy { it.id }
     )
     fun start(kind: Int) = if (ui.canEdit) creating = kind else ui.onBlocked()
+    LaunchedEffect(ui.openSplit) {
+        if (ui.openSplit) {
+            start(3)
+            ui.onSplitOpened()
+        }
+    }
 
     SectionCard("Settlements") {
         if (ui.debts.isEmpty()) {

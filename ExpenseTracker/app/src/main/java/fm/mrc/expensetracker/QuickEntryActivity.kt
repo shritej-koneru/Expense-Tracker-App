@@ -27,6 +27,8 @@ class QuickEntryActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val income = intent?.action == ADD_INCOME
+        // The Space the widget was showing; shortcuts and the tile send none.
+        val wanted = intent?.getLongExtra(MainActivity.EXTRA_SPACE, NO_SPACE) ?: NO_SPACE
         setContent {
             val customizationViewModel: CustomizationViewModel = viewModel()
             val customization by customizationViewModel.state.collectAsStateWithLifecycle()
@@ -37,6 +39,10 @@ class QuickEntryActivity : ComponentActivity() {
             ExpenseTrackerTheme(customization.theme) {
                 ProvideCustomization(customization) {
                     Surface(Modifier.fillMaxSize()) {
+                        // The editor keeps the Space it starts with, so wait for the list.
+                        if (spaces.isEmpty()) return@Surface
+                        val space = if (wanted == NO_SPACE) selected else wanted
+                        val known = spaces.any { it.id == space }
                         TransactionEditor(
                             original = null,
                             template = null,
@@ -49,8 +55,8 @@ class QuickEntryActivity : ComponentActivity() {
                             onDelete = {},
                             onClose = { finish() },
                             spaces = spaces,
-                            defaultSpace = viewModel.target(),
-                            chooseSpace = selected == ALL_SPACES,
+                            defaultSpace = if (known) space else viewModel.target(),
+                            chooseSpace = !known || space == ALL_SPACES,
                             startIncome = income
                         )
                     }
@@ -60,6 +66,7 @@ class QuickEntryActivity : ComponentActivity() {
     }
 
     companion object {
+        private const val NO_SPACE = -1L
         const val ADD_EXPENSE = "fm.mrc.expensetracker.ADD_EXPENSE"
         const val ADD_INCOME = "fm.mrc.expensetracker.ADD_INCOME"
 
